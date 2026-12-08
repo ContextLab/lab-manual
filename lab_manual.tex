@@ -239,6 +239,23 @@ covered by the existing set of tutorials, please consider contributing
 a tutorial of your own once you've figured things out!
 
 
+\newthought{AI disclaimer}\label{sec:ai-disclaimer}
+
+\noindent All of the text in this manual was written and reviewed by
+the (human) members of the lab, with one exception: we wrote our
+\hyperref[sec:ai-policy]{AI policy} in collaboration with Claude Fable
+5.2, with input from all active lab members.  We also used Claude Opus
+5.5 and OpenAI's GPT-5 to help us consolidate and reorganize some of
+the manual's content for efficiency, and to catch and correct typos
+and other minor errors.
+
+Any errors in this manual are the responsibility of the
+\textit{human} lab members, since we're the ones who carried out the
+final sign-off.  \director{} went last, so the final (final!)\
+responsibility for the manual's content, including its mistakes, is
+his.
+
+
 \chapter{Bill of rights and responsibilities}\label{ch:billofrights}
 \marginnote{\texttt{TASK:} Read
   \href{https://www.sciencemag.org/careers/2018/11/what-can-we-learn-dartmouth}{this
@@ -498,6 +515,103 @@ project team and/or~\director~(via~\meeting) to discuss progress, goals,
 roadblocks, and project logistics.
 
 \end{enumerate}
+
+\newthought{Using AI}\label{sec:ai-policy}
+
+\noindent Most of us now use AI tools (chatbots, coding agents, etc.)
+for some part of our research, whether that's reading, writing,
+coding, running analyses, or planning out a project.  Unlike the tools
+that came before, these can churn out text and code far faster than
+any of us can read it.  That means the reviewing is now the slow part
+of the job, and (for better or worse) the reviewing is still on us.
+
+Just as our approach to research borrows from the Agile Manifesto, our
+lab's AI policy borrows from the
+\href{https://www.slopmanifesto.com/}{No AI Slop Manifesto}, which was
+put together by the speakers and attendees of the AIE Code Summit
+2026.  By ``slop,'' the manifesto's authors mean work that took less
+effort to make than it takes somebody else to make sense of.  You get
+slop when a person passes along whatever a model gave them, without
+owning whether it's correct or how much of the reader's time it will
+eat up.  Something you made with a model's help and then reviewed
+carefully isn't slop.
+
+Our adapted version of the manifesto has five tenets:
+\begin{enumerate}
+\item Value \textbf{understanding} over \textit{speed}.  If you can't
+  explain what your code is doing, or why some paragraph says what it
+  says, then it isn't done yet (even if generating it only took thirty
+  seconds).
+\item Value \textbf{your own thinking} over \textit{a model's first
+    draft}.  Before you ask a model for help, try to figure out what
+  the problem actually is and what you're trying to say.  A model can
+  stretch your judgment further, but you need to have used some
+  judgment in the first place for there to be anything to stretch.
+\item Value \textbf{research products that people can use} over
+  \textit{the amount of material produced}.  We care about what we've
+  learned and what we can share with other scientists, and nobody here
+  is keeping score of lines of code, page counts, or how many agents
+  you had running at once.
+\item Value \textbf{better work} over \textit{easier work}.  We use AI
+  because it can make our science better.  If it also saves some
+  effort along the way, great, but that part is a side effect.
+\item Value \textbf{fixing the cause} over \textit{patching the
+    output}.  If you see the same mistake twice, go change whatever
+  produced it (e.g., the prompt, the tests, the analysis pipeline, the
+  instructions in this manual, etc.)\ so that you aren't correcting it
+  by hand a third time.
+\end{enumerate}
+As with our agile research manifesto, there is value to the
+\textit{italicized} items, but we value the \textbf{bolded} items
+more.
+
+If you want a person to read your work or use your product, then a
+person (\textit{you}) needs to review it carefully \textit{first},
+before it gets released or shared.  This goes for everything we make,
+including papers, grants, posters, slides, code, pull requests,
+figures, analyses, reviews, emails, and Slack messages.  Reviewing
+your work carefully means that you've read all of it, you understand
+it, and you've confirmed it's right (i.e., the code runs and does what
+it claims to, the numbers are correct, and every citation exists and
+says what you say it says).  It also means that you're prepared to
+answer for it.  If your name is on something, then what it says and
+what it does are your responsibility, no matter how much of it a model
+wrote.
+
+Every so often it's useful to share something that you haven't
+reviewed.  For example, a team that wants to iterate quickly might try
+out a few approaches in parallel and compare one-off demos of each.
+So we make one exception: for internal lab consumption \textit{only},
+you may share AI-generated content or products that you haven't
+reviewed carefully, if (and only if) you include a disclaimer that
+says so.  Put the disclaimer first, where nobody will miss it, and
+keep it plain (e.g., ``Claude generated this and I haven't reviewed
+it.'').  Two more conditions apply whenever you share unreviewed work
+this way:
+\begin{itemize}
+\item Unreviewed work may \textit{never} be shared outside of the lab.
+  ``Outside of the lab'' includes collaborators, reviewers, students
+  in our courses, and public GitHub repositories.
+\item You can't (ever) expect that anybody will read it carefully or
+  respond to it.  Your labmates are welcome to take a look if that's
+  useful to them, but nobody owes you a review or a reply.
+\end{itemize}
+
+If another lab member sends you something that looks unreviewed, and
+there's no disclaimer on it, tell them (kindly!)\ and ask that they
+review it before you do.  Pretty much all of us are going to need that
+reminder at some point.
+
+Any published work where AI was used must include an AI disclaimer.
+That covers papers, preprints, posters, talks, software, and anything
+else we release.  Your disclaimer should say which tools you used and
+what you used them for.  The \hyperref[sec:ai-disclaimer]{AI
+  disclaimer} for this manual is one example.
+
+These tools are changing fast, and none of us has this fully figured
+out.  We expect that this policy will need to change as the tools do.
+If you think some part of it is wrong or out of date, bring it up at
+lab meeting or submit an edit.
 
 \newthought{Making mistakes}
 
