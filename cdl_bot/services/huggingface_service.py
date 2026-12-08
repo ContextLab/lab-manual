@@ -3,20 +3,30 @@ Hugging Face service for organization management.
 
 Handles:
 - Username validation (public endpoint, no token needed)
-- Looking up organization members and the shared resource group
+- Looking up organization members and the lab's resource groups
 - Giving a person access to the organization at one of two levels
 
-Access levels:
-- "senior": organization role `contributor` plus `write` in the shared
-  resource group.
-- "member": organization role `no_access` plus `read` in the shared resource
-  group (read-only access to shared storage, nothing of their own).
+There are two resource groups: the shared group (HF_SHARED_GROUP, default
+`lab-shared`) and a private group holding Mac backups (HF_BACKUP_GROUP,
+default `lab-backups`) that only senior lab members belong to.
+
+Access levels (see ACCESS_LEVELS):
+- "senior": organization role `contributor`, `write` in the shared group and
+  `write` in the backup group.
+- "member": organization role `no_access` plus `read` in the shared group
+  (read-only access to shared storage, nothing of their own). A member is
+  never added to the backup group; one who is already in it is left there.
 
 Hugging Face has no documented API to add a non-member to an organization
 directly. A non-member is invited to the shared resource group by username,
 which sends them an email invitation; once they accept they have organization
-role `no_access` and the invited role in the group. A senior therefore needs a
-second step after accepting (`finish_senior`) to be raised to `contributor`.
+role `no_access` and the invited role in that one group. A senior therefore
+needs a second step after accepting (`finish_senior`) to be raised to
+`contributor` and added to the backup group.
+
+If the backup group does not exist, a senior still gets everything else, the
+result says what is missing, and the person stays "pending" so `finish_senior`
+adds them once the group has been created.
 
 No public method raises: failures come back as `(False, message)`.
 """
@@ -35,10 +45,17 @@ REQUEST_TIMEOUT = 30  # seconds
 # Usernames are checked against this before being placed in a URL.
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 
-# Access level -> (organization role, role in the shared resource group)
-ACCESS_LEVELS: dict[str, tuple[str, str]] = {
-    "senior": ("contributor", "write"),
-    "member": ("no_access", "read"),
+# The lab's resource groups, by the key ACCESS_LEVELS uses for them. The
+# value is the environment variable that names the group.
+SHARED_GROUP = "shared"
+BACKUP_GROUP = "backup"
+GROUP_ENV_VARS = {SHARED_GROUP: "HF_SHARED_GROUP", BACKUP_GROUP: "HF_BACKUP_GROUP"}
+
+# Access level -> (organization role, {resource group key: role in it}).
+# A group a level does not list is neither added nor removed for that level.
+ACCESS_LEVELS: dict[str, tuple[str, dict[str, str]]] = {
+    "senior": ("contributor", {SHARED_GROUP: "write", BACKUP_GROUP: "write"}),
+    "member": ("no_access", {SHARED_GROUP: "read"}),
 }
 
 # Onboarding roles that default to the "senior" level. Everyone else
@@ -170,6 +187,7 @@ class HuggingFaceService:
         token: str,
         org_name: str = "contextlab",
         shared_group: str = "lab-shared",
+        backup_group: str = "lab-backups",
     ):
         """
         Initialize the Hugging Face service.
@@ -180,11 +198,19 @@ class HuggingFaceService:
                 "Write to resource groups"
             org_name: Name of the Hugging Face organization
             shared_group: Name of the lab's shared resource group
+            backup_group: Name of the private resource group for Mac backups
+                (senior lab members only)
         """
         self.token = token
         self.org_name = org_name
         self.shared_group = shared_group
-        self._shared_group_id: Optional[str] = None
+        self.backup_group = backup_group
+        self._group_ids: dict[str, str] = {}  # group name -> id, as found
+
+    @property
+    def group_names(self) -> dict[str, str]:
+        """Resource group key (see ACCESS_LEVELS) -> the group's name."""
+        return {SHARED_GROUP: self.shared_group, BACKUP_GROUP: self.backup_group}
 
     # ------------------------------------------------------------------
     # HTTP plumbing
@@ -295,88 +321,156 @@ class HuggingFaceService:
             logger.error(error)
         return member
 
+    def get_group_id(self, key: str) -> tuple[Optional[str], Optional[str], bool]:
+        """
+        Look up one of the lab's resource groups by its key (SHARED_GROUP or
+        BACKUP_GROUP). IDs are cached after the first success.
+
+        Returns:
+            Tuple of (group_id, error_message, missing). `missing` is True
+            only when the organization's groups were listed and the group is
+            not among them, as opposed to the list not being readable.
+        """
+        name = self.group_names[key]
+        if name in self._group_ids:
+            return self._group_ids[name], None, False
+
+        response, error = self._request("GET", f"{self._org_url}/resource-groups")
+        if response is None:
+            return None, f"Could not list {self.org_name} resource groups: {error}", False
+        if response.status_code != 200:
+            return None, f"Could not list {self.org_name} resource groups: {_status_error(response)}", False
+        try:
+            groups = response.json()
+        except ValueError:
+            return None, f"Could not list {self.org_name} resource groups: response was not JSON", False
+        if not isinstance(groups, list):
+            return None, f"Could not list {self.org_name} resource groups: unexpected response format", False
+
+        for group in groups:
+            if isinstance(group, dict) and group.get("name") and group.get("id"):
+                self._group_ids[str(group["name"])] = str(group["id"])
+
+        if name in self._group_ids:
+            return self._group_ids[name], None, False
+
+        return None, (
+            f"Resource group '{name}' does not exist in the "
+            f"{self.org_name} organization. Create it at "
+            f"{HF_BASE_URL}/organizations/{self.org_name}/settings/resource-groups "
+            f"or set {GROUP_ENV_VARS[key]} to the right name."
+        ), True
+
     def get_shared_group_id(self) -> tuple[Optional[str], Optional[str]]:
         """
-        Look up the shared resource group's ID by name (cached after the
-        first success).
+        Look up the shared resource group's ID by name.
 
         Returns:
             Tuple of (group_id, error_message)
         """
-        if self._shared_group_id:
-            return self._shared_group_id, None
+        group_id, error, _ = self.get_group_id(SHARED_GROUP)
+        return group_id, error
 
-        response, error = self._request("GET", f"{self._org_url}/resource-groups")
-        if response is None:
-            return None, f"Could not list {self.org_name} resource groups: {error}"
-        if response.status_code != 200:
-            return None, f"Could not list {self.org_name} resource groups: {_status_error(response)}"
-        try:
-            groups = response.json()
-        except ValueError:
-            return None, f"Could not list {self.org_name} resource groups: response was not JSON"
-        if not isinstance(groups, list):
-            return None, f"Could not list {self.org_name} resource groups: unexpected response format"
+    def get_backup_group_id(self) -> tuple[Optional[str], Optional[str]]:
+        """
+        Look up the backup resource group's ID by name.
 
-        for group in groups:
-            if isinstance(group, dict) and group.get("name") == self.shared_group and group.get("id"):
-                self._shared_group_id = str(group["id"])
-                return self._shared_group_id, None
+        Returns:
+            Tuple of (group_id, error_message)
+        """
+        group_id, error, _ = self.get_group_id(BACKUP_GROUP)
+        return group_id, error
 
-        return None, (
-            f"Resource group '{self.shared_group}' does not exist in the "
-            f"{self.org_name} organization. Create it at "
-            f"{HF_BASE_URL}/organizations/{self.org_name}/settings/resource-groups "
-            f"or set HF_SHARED_GROUP to the right name."
-        )
+    def _level_targets(
+        self, level: str
+    ) -> tuple[Optional[dict[str, tuple[str, str]]], Optional[str], Optional[str]]:
+        """
+        Resolve an access level's resource groups to their IDs.
+
+        Returns:
+            Tuple of (targets, error_message, missing_note). `targets` maps
+            group ID -> (group name, role wanted) and is None on failure. The
+            shared group is required: without it, or when the groups cannot
+            be listed, this fails. Any other group the level names that does
+            not exist is left out of `targets` and described in
+            `missing_note` instead.
+        """
+        _, group_roles = ACCESS_LEVELS[level]
+        targets: dict[str, tuple[str, str]] = {}
+        missing: list[str] = []
+        # The shared group first, so its absence is the error reported.
+        for key in sorted(group_roles, key=lambda k: k != SHARED_GROUP):
+            group_id, error, is_missing = self.get_group_id(key)
+            if group_id:
+                targets[group_id] = (self.group_names[key], group_roles[key])
+            elif is_missing and key != SHARED_GROUP:
+                missing.append(
+                    f"resource group `{self.group_names[key]}` does not exist, so "
+                    f"`{group_roles[key]}` access to it was not given: create the group "
+                    f"at {HF_BASE_URL}/organizations/{self.org_name}/settings/resource-groups "
+                    f"or set {GROUP_ENV_VARS[key]}"
+                )
+            else:
+                return None, error, None
+        return targets, None, ("; ".join(missing) or None)
 
     # ------------------------------------------------------------------
     # Write operations
     # ------------------------------------------------------------------
 
-    def _set_member(
+    def _plan_member_update(
         self,
         username: str,
         member: dict,
         org_role: str,
-        group_role: str,
-        group_id: str,
-    ) -> tuple[bool, Optional[str]]:
+        targets: dict[str, tuple[str, str]],
+    ) -> tuple[Optional[dict], Optional[str], Optional[str]]:
         """
-        Bring an existing member up to (at least) the given organization role
-        and shared-group role, keeping every resource group they are already in.
+        Work out the request that brings an existing member up to (at least)
+        the given organization role and the given role in each target group,
+        keeping every resource group they are already in. Makes no API call.
 
-        Neither role is ever lowered. Returns (success, message): on success
-        the message is None, or a note about a role that was left alone.
+        Neither the organization role nor any group role is ever lowered, and
+        a group that is not a target is passed through unchanged.
+
+        Args:
+            member: The person's entry from the members list
+            targets: Group ID -> (group name, role wanted)
+
+        Returns:
+            Tuple of (payload, error_message, note). `payload` is the body
+            for the role endpoint, or None when there is nothing to change or
+            on failure (then `error_message` is set). `note` lists the roles
+            that were left alone because they were already higher.
         """
         current_role = member.get("role")
         if current_role not in ORG_ROLE_RANK:
-            return False, (
+            return None, (
                 f"The members list did not give a usable organization role for "
                 f"{username} (got {current_role!r}); the token may lack member "
                 f"management access. Nothing was changed."
-            )
+            ), None
 
         # Sending an empty or partial resourceGroups list removes the member
         # from every group left out, so refuse to proceed unless the member's
         # current groups are known in full.
         existing_groups = member.get("resourceGroups")
         if not isinstance(existing_groups, list):
-            return False, (
+            return None, (
                 f"The members list did not include {username}'s resource groups; "
                 f"the token may lack member management access. Nothing was changed."
-            )
+            ), None
 
         groups: list[dict] = []
-        shared_current: Optional[str] = None
+        current: dict[str, str] = {}  # target group ID -> the member's role in it
         for group in existing_groups:
             if not isinstance(group, dict) or not group.get("id") or not group.get("role"):
-                return False, (
+                return None, (
                     f"Could not read one of {username}'s existing resource groups "
                     f"({str(group)[:80]}). Nothing was changed."
-                )
-            if str(group["id"]) == group_id:
-                shared_current = str(group["role"])
+                ), None
+            if str(group["id"]) in targets:
+                current[str(group["id"])] = str(group["role"])
             else:
                 groups.append({"id": str(group["id"]), "role": str(group["role"])})
 
@@ -386,35 +480,60 @@ class HuggingFaceService:
         if ORG_ROLE_RANK[current_role] > ORG_ROLE_RANK[org_role]:
             new_org_role = current_role
             notes.append(f"organization role left at `{current_role}`")
+        changed = new_org_role != current_role
 
-        new_group_role = group_role
-        if shared_current is not None and (
-            shared_current not in GROUP_ROLE_RANK
-            or GROUP_ROLE_RANK[shared_current] > GROUP_ROLE_RANK[group_role]
-        ):
-            new_group_role = shared_current
-            notes.append(f"role in {self.shared_group} left at `{shared_current}`")
-        groups.append({"id": group_id, "role": new_group_role})
+        for group_id, (group_name, group_role) in targets.items():
+            new_group_role = group_role
+            have = current.get(group_id)
+            if have is not None and (
+                have not in GROUP_ROLE_RANK
+                or GROUP_ROLE_RANK[have] > GROUP_ROLE_RANK[group_role]
+            ):
+                new_group_role = have
+                notes.append(f"role in {group_name} left at `{have}`")
+            changed = changed or new_group_role != have
+            groups.append({"id": group_id, "role": new_group_role})
 
         note = "; ".join(notes) if notes else None
+        if not changed:
+            return None, None, note
+        return {"role": new_org_role, "resourceGroups": groups}, None, note
 
-        if new_org_role == current_role and new_group_role == shared_current:
+    def _set_member(
+        self,
+        username: str,
+        member: dict,
+        org_role: str,
+        targets: dict[str, tuple[str, str]],
+    ) -> tuple[bool, Optional[str]]:
+        """
+        Bring an existing member up to (at least) the given organization role
+        and target group roles (see `_plan_member_update`).
+
+        Returns (success, message): on success the message is None, or a note
+        about a role that was left alone.
+        """
+        payload, error, note = self._plan_member_update(username, member, org_role, targets)
+        if error:
+            return False, error
+        if payload is None:
             logger.info(f"{username} already has the requested Hugging Face access")
             return True, note
 
         response, error = self._request(
             "PUT",
             f"{self._org_url}/members/{username}/role",
-            json={"role": new_org_role, "resourceGroups": groups},
+            json=payload,
         )
         if response is None:
             return False, error
         if response.status_code not in (200, 204):
             return False, _status_error(response)
 
+        group_summary = ", ".join(f"{role} in {name}" for name, role in targets.values())
         logger.info(
-            f"Set {username} to {new_org_role} in {self.org_name} "
-            f"({new_group_role} in {self.shared_group})"
+            f"Set {username} to {payload['role']} in {self.org_name} "
+            f"(at least {group_summary})"
         )
         return True, note
 
@@ -423,9 +542,10 @@ class HuggingFaceService:
         Give a person access to the organization at the given level.
 
         An existing member is set to the level's roles (never lowered; see
-        `_set_member`). A non-member is sent an email invitation to the shared
-        resource group; a "senior" invited this way still needs
-        `finish_senior` once they have accepted.
+        `_plan_member_update`). A non-member is sent an email invitation to
+        the shared resource group, the only group an invitation can name; a
+        "senior" invited this way still needs `finish_senior` once they have
+        accepted.
 
         Args:
             username: Hugging Face username
@@ -435,9 +555,11 @@ class HuggingFaceService:
             Tuple of (success, message, state). State is "invited" (email
             invitation sent to a non-member), "already_invited" (a pending
             invitation or membership already exists), "updated" (existing
-            member set to the target), or "" on failure. On success the
-            message is None or a note, e.g. that a higher existing role was
-            left alone.
+            member set to the target), "incomplete" (existing member set to
+            everything except a group of this level that does not exist, so
+            `finish_senior` is still needed; the message says which), or ""
+            on failure. On success the message is None or a note, e.g. that a
+            higher existing role was left alone.
         """
         try:
             if level not in ACCESS_LEVELS:
@@ -445,10 +567,10 @@ class HuggingFaceService:
             if not is_valid_username_format(username):
                 return False, f"'{username}' is not a valid Hugging Face username", ""
 
-            org_role, group_role = ACCESS_LEVELS[level]
+            org_role, group_roles = ACCESS_LEVELS[level]
 
-            group_id, error = self.get_shared_group_id()
-            if not group_id:
+            targets, error, missing_note = self._level_targets(level)
+            if targets is None:
                 return False, error, ""
 
             member, error = self._find_member(username)
@@ -456,18 +578,25 @@ class HuggingFaceService:
                 return False, error, ""
 
             if member is not None:
-                success, message = self._set_member(username, member, org_role, group_role, group_id)
-                return success, message, "updated" if success else ""
+                success, message = self._set_member(username, member, org_role, targets)
+                if not success:
+                    return False, message, ""
+                notes = "; ".join(n for n in (message, missing_note) if n) or None
+                return True, notes, "incomplete" if missing_note else "updated"
 
+            group_id, error = self.get_shared_group_id()
+            if not group_id:
+                return False, error, ""
+            invite_role = group_roles[SHARED_GROUP]
             response, error = self._request(
                 "POST",
                 f"{self._org_url}/resource-groups/{group_id}/invite",
-                json={"username": username, "role": group_role},
+                json={"username": username, "role": invite_role},
             )
             if response is None:
                 return False, error, ""
             if response.status_code in (200, 201, 204):
-                logger.info(f"Invited {username} to {self.org_name}/{self.shared_group} as {group_role}")
+                logger.info(f"Invited {username} to {self.org_name}/{self.shared_group} as {invite_role}")
                 return True, None, "invited"
             if response.status_code == 409:
                 logger.info(f"{username} already has an invitation to {self.org_name}")
@@ -480,22 +609,29 @@ class HuggingFaceService:
 
     def finish_senior(self, username: str) -> tuple[bool, Optional[str]]:
         """
-        Raise a person who has accepted their invitation to the senior level.
+        Bring a person who has accepted their invitation up to the senior
+        level: organization role `contributor` and the senior role in every
+        senior resource group, the backup group included.
 
-        No-op success if they are already `contributor` or higher.
+        The group memberships are checked even when the person is already
+        `contributor` or higher. Nothing is ever lowered.
 
         Args:
             username: Hugging Face username
 
         Returns:
             Tuple of (success, error_message). `(False, "not a member yet")`
-            if they have not accepted the invitation.
+            if they have not accepted the invitation. If a senior group does
+            not exist, everything else is still done and the result is
+            `(False, <which group is missing>)`, so the caller keeps the
+            person pending and a later call finishes the job once the group
+            has been created.
         """
         try:
             if not is_valid_username_format(username):
                 return False, f"'{username}' is not a valid Hugging Face username"
 
-            org_role, group_role = ACCESS_LEVELS["senior"]
+            org_role, _ = ACCESS_LEVELS["senior"]
 
             member, error = self._find_member(username)
             if error:
@@ -503,16 +639,16 @@ class HuggingFaceService:
             if member is None:
                 return False, "not a member yet"
 
-            current_role = member.get("role")
-            if ORG_ROLE_RANK.get(current_role, -1) >= ORG_ROLE_RANK[org_role]:
-                return True, None
-
-            group_id, error = self.get_shared_group_id()
-            if not group_id:
+            targets, error, missing_note = self._level_targets("senior")
+            if targets is None:
                 return False, error
 
-            success, message = self._set_member(username, member, org_role, group_role, group_id)
-            return success, (None if success else message)
+            success, message = self._set_member(username, member, org_role, targets)
+            if not success:
+                return False, message
+            if missing_note:
+                return False, missing_note
+            return True, None
 
         except Exception as e:  # never raise out of a public method
             logger.exception(f"Unexpected error finishing Hugging Face access for {username}")

@@ -126,25 +126,24 @@ class LLMConfig:
 
     Get a key at chat.dartmouth.edu -> Settings -> Account -> API Keys and
     put it in cdl_bot/.env as DARTMOUTH_CHAT_API_KEY.
+
+    The key is optional. When Dartmouth Chat cannot answer, or no key is set,
+    the same model is used on this machine through an OpenAI-compatible
+    server (services/dartmouth_chat.py: CDL_LOCAL_LLM_URL, default Ollama at
+    http://localhost:11434/v1, and CDL_LOCAL_LLM_MODEL, default qwen3.8:27b).
     """
-    api_key: str
+    api_key: Optional[str] = None
     model: str = "qwen.qwen3.8-27b"
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
-        """Load LLM configuration from environment variables."""
-        api_key = os.environ.get("DARTMOUTH_CHAT_API_KEY")
+        """Load LLM configuration from environment variables.
 
-        if not api_key:
-            raise ValueError(
-                "DARTMOUTH_CHAT_API_KEY environment variable is required. "
-                "Create a key at chat.dartmouth.edu -> Settings -> Account -> "
-                "API Keys and add it to cdl_bot/.env."
-            )
-
+        Never raises: with no key the bio step uses the local model.
+        """
         return cls(
-            api_key=api_key,
-            model=os.environ.get("DARTMOUTH_CHAT_MODEL", "qwen.qwen3.8-27b"),
+            api_key=os.environ.get("DARTMOUTH_CHAT_API_KEY") or None,
+            model=os.environ.get("DARTMOUTH_CHAT_MODEL") or "qwen.qwen3.8-27b",
         )
 
 
@@ -159,6 +158,8 @@ class HuggingFaceConfig:
     token: str
     org_name: str = "contextlab"
     shared_group: str = "lab-shared"
+    # Private resource group holding Mac backups; senior lab members only.
+    backup_group: str = "lab-backups"
 
     @classmethod
     def from_env(cls) -> "HuggingFaceConfig":
@@ -171,7 +172,8 @@ class HuggingFaceConfig:
         return cls(
             token=token,
             org_name=os.environ.get("HF_ORG_NAME", "contextlab"),
-            shared_group=os.environ.get("HF_SHARED_GROUP", "lab-shared"),
+            shared_group=os.environ.get("HF_SHARED_GROUP") or "lab-shared",
+            backup_group=os.environ.get("HF_BACKUP_GROUP") or "lab-backups",
         )
 
 
@@ -212,10 +214,8 @@ class Config:
         except ValueError:
             google_calendar = None
 
-        try:
-            anthropic = LLMConfig.from_env()
-        except ValueError:
-            anthropic = None
+        # Always present: without a key the bio step uses the local model.
+        anthropic = LLMConfig.from_env()
 
         try:
             huggingface = HuggingFaceConfig.from_env()

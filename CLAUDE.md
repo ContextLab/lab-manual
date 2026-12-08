@@ -21,7 +21,7 @@ pytest tests/test_onboarding/test_scheduling.py -v  # Scheduling only (no API ke
 ```
 Tests use real API calls (no mocks). Tests skip automatically when credentials are missing.
 
-Dartmouth Chat is down until further notice (2026-12-08), so the bio tests that call it skip even with a key: `DARTMOUTH_CHAT_SKIPPED` in `tests/test_onboarding/conftest.py` is the switch. `CDL_RUN_DARTMOUTH_TESTS=1 pytest tests/test_onboarding/test_bio_service.py -v` runs them anyway, which is how to check whether the service is back.
+Dartmouth Chat is down until further notice (2026-12-08), so the bio tests that need the live service skip even with a key: `DARTMOUTH_CHAT_SKIPPED` in `tests/test_onboarding/conftest.py` is the switch. `CDL_RUN_DARTMOUTH_TESTS=1 pytest tests/test_onboarding/test_bio_service.py -v` runs them anyway, which is how to check whether the service is back. Meanwhile the bot edits bios with the same model run locally, and the bio tests that only need a working LLM run on it when a local server is serving it (Ollama: `ollama pull qwen3.8:27b`; `CDL_LOCAL_LLM_URL` / `CDL_LOCAL_LLM_MODEL` point elsewhere).
 
 **Run CDL Bot:**
 ```bash
@@ -32,7 +32,7 @@ cdl-bot restart      # Stop + start
 cdl-bot status       # Show running state
 cdl-bot logs         # Tail log file
 ```
-Requires `.env` in `cdl_bot/` with Slack tokens, GitHub PAT, and optionally Google/Anthropic/Hugging Face (`HF_ORG_TOKEN`) credentials.
+Requires `.env` in `cdl_bot/` with Slack tokens, GitHub PAT, and optionally Google, Dartmouth Chat (`DARTMOUTH_CHAT_API_KEY`) and Hugging Face (`HF_ORG_TOKEN`) credentials.
 
 ## Project Structure
 

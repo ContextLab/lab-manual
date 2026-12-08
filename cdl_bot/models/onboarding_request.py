@@ -49,7 +49,7 @@ class OnboardingRequest:
     huggingface_username: str = ""
     hf_access: str = ""  # "senior", "member", "skip", or "" (not chosen yet)
     hf_invitation_sent: bool = False
-    hf_senior_pending: bool = False  # Senior invited as a non-member; still needs finish_senior
+    hf_senior_pending: bool = False  # Senior who still needs finish_senior (invited, or a senior group is missing)
     # The username the approved invitation went to. The delayed upgrade uses
     # only this, never huggingface_username, which a resubmitted form can change.
     hf_pending_username: str = ""

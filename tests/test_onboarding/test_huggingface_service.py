@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from cdl_bot.handlers.approval import (
     _get_selected_hf_access,
+    _record_hf_grant,
     _run_huggingface_step,
     build_hf_access_block,
     finish_pending_seniors,
@@ -31,9 +32,12 @@ from cdl_bot.handlers.workflow_listener import _parse_workflow_message
 from cdl_bot.models.onboarding_request import OnboardingRequest
 from cdl_bot.services.huggingface_service import (
     ACCESS_LEVELS,
+    BACKUP_GROUP,
+    GROUP_ENV_VARS,
     GROUP_ROLE_RANK,
     ORG_ROLE_RANK,
     SENIOR_ROLES,
+    SHARED_GROUP,
     HuggingFaceService,
     default_access_level,
     is_valid_username_format,
@@ -132,14 +136,26 @@ class TestAccessLevels:
 
     def test_level_mapping(self):
         assert ACCESS_LEVELS == {
-            "senior": ("contributor", "write"),
-            "member": ("no_access", "read"),
+            "senior": ("contributor", {"shared": "write", "backup": "write"}),
+            "member": ("no_access", {"shared": "read"}),
         }
 
+    def test_only_seniors_get_the_backup_group(self):
+        assert ACCESS_LEVELS["senior"][1][BACKUP_GROUP] == "write"
+        assert BACKUP_GROUP not in ACCESS_LEVELS["member"][1]
+        # Every level is in the shared group: an invitation goes through it.
+        for _, group_roles in ACCESS_LEVELS.values():
+            assert SHARED_GROUP in group_roles
+
+    def test_each_group_has_its_environment_variable(self):
+        assert GROUP_ENV_VARS == {"shared": "HF_SHARED_GROUP", "backup": "HF_BACKUP_GROUP"}
+
     def test_roles_are_rankable(self):
-        for org_role, group_role in ACCESS_LEVELS.values():
+        for org_role, group_roles in ACCESS_LEVELS.values():
             assert org_role in ORG_ROLE_RANK
-            assert group_role in GROUP_ROLE_RANK
+            for key, group_role in group_roles.items():
+                assert key in GROUP_ENV_VARS
+                assert group_role in GROUP_ROLE_RANK
         assert ORG_ROLE_RANK["no_access"] < ORG_ROLE_RANK["read"] < ORG_ROLE_RANK["contributor"]
         assert ORG_ROLE_RANK["contributor"] < ORG_ROLE_RANK["write"] < ORG_ROLE_RANK["admin"]
         assert GROUP_ROLE_RANK["read"] < GROUP_ROLE_RANK["contributor"] < GROUP_ROLE_RANK["write"]
@@ -164,7 +180,179 @@ class TestAccessLevels:
         service = HuggingFaceService("not-a-real-token")
         assert service.org_name == "contextlab"
         assert service.shared_group == "lab-shared"
+        assert service.backup_group == "lab-backups"
+        assert service.group_names == {"shared": "lab-shared", "backup": "lab-backups"}
 
+    def test_config_reads_the_backup_group(self, monkeypatch):
+        from cdl_bot.config import HuggingFaceConfig
+
+        monkeypatch.setenv("HF_ORG_TOKEN", "not-a-real-token")
+        monkeypatch.delenv("HF_SHARED_GROUP", raising=False)
+        monkeypatch.delenv("HF_BACKUP_GROUP", raising=False)
+        config = HuggingFaceConfig.from_env()
+        assert config.shared_group == "lab-shared"
+        assert config.backup_group == "lab-backups"
+
+        monkeypatch.setenv("HF_BACKUP_GROUP", "mac-backups")
+        assert HuggingFaceConfig.from_env().backup_group == "mac-backups"
+
+
+# Group IDs as the API gives them: opaque strings.
+SHARED_ID = "66aaaaaaaaaaaaaaaaaaaaaa"
+BACKUP_ID = "66bbbbbbbbbbbbbbbbbbbbbb"
+OTHER_ID = "66cccccccccccccccccccccc"
+
+SENIOR_TARGETS = {SHARED_ID: ("lab-shared", "write"), BACKUP_ID: ("lab-backups", "write")}
+MEMBER_TARGETS = {SHARED_ID: ("lab-shared", "read")}
+
+
+def _groups(payload: dict) -> dict:
+    return {g["id"]: g["role"] for g in payload["resourceGroups"]}
+
+
+class TestPlanMemberUpdate:
+    """
+    The request worked out for an existing member (no network: the plan is
+    computed from a members-list entry and nothing is sent).
+    """
+
+    service = HuggingFaceService("not-a-real-token")
+
+    def _plan(self, member, level, targets):
+        org_role, _ = ACCESS_LEVELS[level]
+        return self.service._plan_member_update("someone", member, org_role, targets)
+
+    def test_senior_gets_contributor_and_both_groups(self):
+        member = {"user": "someone", "role": "no_access",
+                  "resourceGroups": [{"id": SHARED_ID, "role": "write"}]}
+        payload, error, note = self._plan(member, "senior", SENIOR_TARGETS)
+        assert error is None and note is None
+        assert payload["role"] == "contributor"
+        assert _groups(payload) == {SHARED_ID: "write", BACKUP_ID: "write"}
+
+    def test_contributor_missing_only_the_backup_group_is_still_updated(self):
+        """finish_senior used to stop at 'already contributor'."""
+        member = {"user": "someone", "role": "contributor",
+                  "resourceGroups": [{"id": SHARED_ID, "role": "write"}]}
+        payload, error, note = self._plan(member, "senior", SENIOR_TARGETS)
+        assert error is None and note is None
+        assert payload == {"role": "contributor", "resourceGroups": [
+            {"id": SHARED_ID, "role": "write"}, {"id": BACKUP_ID, "role": "write"},
+        ]}
+
+    def test_senior_with_everything_in_place_changes_nothing(self):
+        member = {"user": "someone", "role": "contributor", "resourceGroups": [
+            {"id": SHARED_ID, "role": "write"}, {"id": BACKUP_ID, "role": "write"},
+        ]}
+        assert self._plan(member, "senior", SENIOR_TARGETS) == (None, None, None)
+        # ... so the service reports success without sending anything
+        assert self.service._set_member("someone", member, "contributor", SENIOR_TARGETS) == (True, None)
+
+    def test_member_is_not_added_to_the_backup_group(self):
+        member = {"user": "someone", "role": "no_access", "resourceGroups": []}
+        payload, error, note = self._plan(member, "member", MEMBER_TARGETS)
+        assert error is None and note is None
+        assert payload == {"role": "no_access",
+                           "resourceGroups": [{"id": SHARED_ID, "role": "read"}]}
+
+    def test_member_already_in_the_backup_group_is_left_in_it(self):
+        member = {"user": "someone", "role": "no_access", "resourceGroups": [
+            {"id": BACKUP_ID, "role": "write"}, {"id": OTHER_ID, "role": "admin"},
+        ]}
+        payload, error, _ = self._plan(member, "member", MEMBER_TARGETS)
+        assert error is None
+        assert _groups(payload) == {BACKUP_ID: "write", OTHER_ID: "admin", SHARED_ID: "read"}
+
+    def test_member_level_with_nothing_to_change_keeps_backup_membership(self):
+        member = {"user": "someone", "role": "no_access", "resourceGroups": [
+            {"id": SHARED_ID, "role": "read"}, {"id": BACKUP_ID, "role": "write"},
+        ]}
+        assert self._plan(member, "member", MEMBER_TARGETS) == (None, None, None)
+
+    def test_no_role_is_ever_lowered(self):
+        member = {"user": "someone", "role": "admin", "resourceGroups": [
+            {"id": SHARED_ID, "role": "admin"}, {"id": BACKUP_ID, "role": "admin"},
+        ]}
+        payload, error, note = self._plan(member, "senior", SENIOR_TARGETS)
+        assert payload is None and error is None
+        assert "organization role left at `admin`" in note
+        assert "role in lab-shared left at `admin`" in note
+        assert "role in lab-backups left at `admin`" in note
+
+        payload, error, note = self._plan(member, "member", MEMBER_TARGETS)
+        assert payload is None and error is None
+        assert "lab-backups" not in note
+
+    def test_a_lower_backup_role_is_raised_for_a_senior(self):
+        member = {"user": "someone", "role": "contributor", "resourceGroups": [
+            {"id": SHARED_ID, "role": "write"}, {"id": BACKUP_ID, "role": "read"},
+        ]}
+        payload, _, _ = self._plan(member, "senior", SENIOR_TARGETS)
+        assert _groups(payload) == {SHARED_ID: "write", BACKUP_ID: "write"}
+
+    def test_senior_without_the_backup_group_keeps_other_groups(self):
+        """What is planned when the backup group does not exist."""
+        targets = {SHARED_ID: ("lab-shared", "write")}
+        member = {"user": "someone", "role": "no_access",
+                  "resourceGroups": [{"id": OTHER_ID, "role": "read"}]}
+        payload, error, _ = self._plan(member, "senior", targets)
+        assert error is None
+        assert payload["role"] == "contributor"
+        assert _groups(payload) == {OTHER_ID: "read", SHARED_ID: "write"}
+
+    def test_unreadable_member_entries_change_nothing(self):
+        for member in [
+            {"user": "someone", "resourceGroups": []},
+            {"user": "someone", "role": "contributor"},
+            {"user": "someone", "role": "contributor", "resourceGroups": [{"id": SHARED_ID}]},
+        ]:
+            payload, error, _ = self._plan(member, "senior", SENIOR_TARGETS)
+            assert payload is None
+            assert "Nothing was changed" in error
+            ok, message = self.service._set_member("someone", member, "contributor", SENIOR_TARGETS)
+            assert ok is False and "Nothing was changed" in message
+
+
+class TestRecordGrant:
+    """How a grant_access result is recorded on the request (no network)."""
+
+    def _record(self, level, state, message=None):
+        request = _make_request(huggingface_username="julien-c", hf_access=level)
+        line = _record_hf_grant(request, "julien-c", level, state, message, "contextlab")
+        return request, line
+
+    def test_invited_senior_is_pending(self):
+        for state in ["invited", "already_invited"]:
+            request, line = self._record("senior", state)
+            assert request.hf_invitation_sent is True
+            assert request.hf_senior_pending is True
+            assert request.hf_pending_username == "julien-c"
+            assert "backups group" in line
+
+    def test_invited_member_is_not_pending(self):
+        request, line = self._record("member", "invited")
+        assert request.hf_invitation_sent is True
+        assert request.hf_senior_pending is False
+        assert request.hf_pending_username == ""
+        assert "backups" not in line
+
+    def test_updated_clears_pending(self):
+        request, line = self._record("senior", "updated", "organization role left at `admin`")
+        assert request.hf_senior_pending is False
+        assert request.hf_pending_username == ""
+        assert line.startswith(":white_check_mark:")
+        assert "organization role left at `admin`" in line
+
+    def test_missing_backup_group_keeps_a_senior_pending(self):
+        """Everything else was done; the note is a result, not a failure."""
+        note = "resource group `lab-backups` does not exist, so `write` access to it was not given"
+        request, line = self._record("senior", "incomplete", note)
+        assert request.hf_senior_pending is True
+        assert request.hf_pending_username == "julien-c"
+        assert request.hf_invitation_sent is False
+        assert line.startswith(":warning:")
+        assert note in line
+        assert "once the group exists" in line
 
 class TestUsernameValidationLive:
     """Username validation against the live public endpoint (no token)."""
@@ -415,6 +603,40 @@ class TestOrganizationRead:
         assert group_id
         # Cached on the second call
         assert hf_service.get_shared_group_id() == (group_id, None)
+
+    def test_missing_backup_group_is_a_note_not_a_failure(self, hf_org_token):
+        """Read-only: resolves the senior level against a backup group that
+        does not exist. The shared group is still found."""
+        service = HuggingFaceService(
+            hf_org_token,
+            os.environ.get("HF_ORG_NAME", "contextlab"),
+            os.environ.get("HF_SHARED_GROUP", "lab-shared"),
+            "no-such-group-12345678",
+        )
+        group_id, error, missing = service.get_group_id(BACKUP_GROUP)
+        assert group_id is None and missing is True
+        assert "no-such-group-12345678" in error and "HF_BACKUP_GROUP" in error
+        assert service.get_backup_group_id() == (None, error)
+
+        shared_id, _ = service.get_shared_group_id()
+        targets, error, note = service._level_targets("senior")
+        assert error is None
+        assert targets == {shared_id: (service.shared_group, "write")}
+        assert "no-such-group-12345678" in note and "HF_BACKUP_GROUP" in note
+
+        # The member level does not involve the backup group at all
+        assert service._level_targets("member") == (
+            {shared_id: (service.shared_group, "read")}, None, None,
+        )
+
+    def test_missing_shared_group_fails_every_level(self, hf_org_token):
+        service = HuggingFaceService(
+            hf_org_token, os.environ.get("HF_ORG_NAME", "contextlab"), "no-such-group-12345678",
+        )
+        for level in ["senior", "member"]:
+            targets, error, note = service._level_targets(level)
+            assert targets is None and note is None
+            assert "HF_SHARED_GROUP" in error
 
     def test_missing_shared_group_is_a_clear_error(self, hf_org_token):
         service = HuggingFaceService(hf_org_token, os.environ.get("HF_ORG_NAME", "contextlab"), "no-such-group-12345678")

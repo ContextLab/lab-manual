@@ -1,5 +1,9 @@
 """
-Bio editing service using Claude API.
+Bio editing service.
+
+Bios are edited by Qwen 3.8 on Dartmouth Chat, or by the same model on this
+machine when that service cannot answer or no key is set (see
+dartmouth_chat.chat_with_local_fallback).
 
 Edits member bios to follow CDL style guidelines:
 - Third person voice
@@ -14,7 +18,7 @@ import re
 from typing import Optional
 
 from .dartmouth_chat import DartmouthChatError, DEFAULT_MODEL
-from .dartmouth_chat import chat as dartmouth_chat
+from .dartmouth_chat import chat_with_local_fallback as dartmouth_chat
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +44,7 @@ def stated_pronouns(text: str) -> frozenset:
 
 
 class BioService:
-    """Service for editing member bios using Claude API."""
+    """Service for editing member bios with an LLM."""
 
     # How many times to re-ask when an edit changes the bio's pronouns.
     PRONOUN_ATTEMPTS = 3
@@ -83,7 +87,7 @@ Example 3:
 "Lucy joined the lab as a research assistant after graduating from Dartmouth. She's excited to explore computational approaches to understanding memory and cognition."
 """
 
-    def __init__(self, api_key: str = None, model: str = DEFAULT_MODEL):
+    def __init__(self, api_key: Optional[str] = None, model: str = DEFAULT_MODEL):
         """
         Initialize the bio service.
 
@@ -93,10 +97,15 @@ Example 3:
         happened, with every bio call returning "Your credit balance is too low
         to access the Anthropic API."
 
+        When Dartmouth Chat cannot answer, or there is no key at all, the
+        same model on this machine is used instead (Ollama by default; see
+        CDL_LOCAL_LLM_URL and CDL_LOCAL_LLM_MODEL in dartmouth_chat).
+
         Args:
             api_key: Dartmouth Chat API key. Falls back to
                 DARTMOUTH_CHAT_API_KEY in the environment or cdl_bot/.env.
-            model: model id; see dartmouth_chat.list_models().
+                With no key anywhere, only the local model is used.
+            model: Dartmouth Chat model id; see dartmouth_chat.list_models().
         """
         self.api_key = api_key
         self.model = model
@@ -198,7 +207,7 @@ Please provide ONLY the edited bio text, with no additional commentary, explanat
             return edited_bio, None
 
         except DartmouthChatError as e:
-            error_msg = f"Dartmouth Chat API error: {e}"
+            error_msg = f"No LLM could edit the bio. {e}"
             logger.error(error_msg)
             return "", error_msg
         except Exception as e:

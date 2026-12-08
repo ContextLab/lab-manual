@@ -13,7 +13,7 @@ Features:
 - Hugging Face organization access
 - Google Calendar sharing
 - Photo processing (hand-drawn green borders)
-- Bio editing via Claude API
+- Bio editing via Dartmouth Chat, or the same model run locally
 
 Usage:
     python -m cdl_bot.bot
@@ -27,9 +27,12 @@ Environment Variables Required:
 Optional Environment Variables:
     GOOGLE_CREDENTIALS_FILE - Path to Google service account JSON
     GOOGLE_CALENDAR_* - Calendar IDs for each calendar
-    ANTHROPIC_API_KEY - For bio editing feature
     HF_ORG_TOKEN - Hugging Face token for organization access
-    HF_ORG_NAME, HF_SHARED_GROUP - Hugging Face organization and shared resource group
+    HF_ORG_NAME, HF_SHARED_GROUP, HF_BACKUP_GROUP - Hugging Face organization,
+        shared resource group, and backups resource group (seniors only)
+    DARTMOUTH_CHAT_API_KEY - Dartmouth Chat key for bio editing
+    CDL_LOCAL_LLM_URL, CDL_LOCAL_LLM_MODEL - Local model used when Dartmouth
+        Chat is down or no key is set
 """
 
 import logging
@@ -159,12 +162,29 @@ def main():
 
         # `config.anthropic` keeps its name from before bios moved to
         # Dartmouth's service (see config.py); only the wording was stale.
-        if config.anthropic:
-            logger.info("Bio editing enabled (chat.dartmouth.edu)")
-        else:
-            logger.warning(
-                "Bio editing not configured (set DARTMOUTH_CHAT_API_KEY)"
+        from .services import dartmouth_chat
+
+        local_ready = dartmouth_chat.local_model_available()
+        local_name = (
+            f"local model {dartmouth_chat.LOCAL_MODEL} at "
+            f"{dartmouth_chat.LOCAL_BASE_URL}"
+        )
+        if config.anthropic and config.anthropic.api_key:
+            if local_ready:
+                logger.info(
+                    f"Bio editing enabled (chat.dartmouth.edu, then the {local_name})"
+                )
+            else:
+                logger.warning(
+                    "Bio editing enabled (chat.dartmouth.edu), with nothing to "
+                    f"fall back on if it is down: the {local_name} is not being served"
+                )
+        elif local_ready:
+            logger.info(
+                f"Bio editing enabled ({local_name}; DARTMOUTH_CHAT_API_KEY is not set)"
             )
+        else:
+            logger.warning(f"Bio editing unavailable: {dartmouth_chat.no_llm_message()}")
 
         if config.huggingface:
             logger.info("Hugging Face integration enabled")

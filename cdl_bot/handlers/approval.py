@@ -508,7 +508,7 @@ _HF_ACCESS_OPTIONS = [
         "text": {"type": "plain_text", "text": "Senior"},
         "description": {
             "type": "plain_text",
-            "text": "Contributor in the organization, write access to shared storage",
+            "text": "Contributor; write access to shared storage and the backups group",
         },
         "value": "senior",
     },
@@ -516,7 +516,7 @@ _HF_ACCESS_OPTIONS = [
         "text": {"type": "plain_text", "text": "Member"},
         "description": {
             "type": "plain_text",
-            "text": "Read-only access to shared storage, nothing of their own",
+            "text": "Read-only access to shared storage; no backups, nothing of their own",
         },
         "value": "member",
     },
@@ -536,6 +536,7 @@ def create_hf_service(config: Config) -> Optional[HuggingFaceService]:
         config.huggingface.token,
         config.huggingface.org_name,
         config.huggingface.shared_group,
+        config.huggingface.backup_group,
     )
 
 
@@ -634,8 +635,11 @@ def finish_pending_seniors(
     A senior who was not yet in the organization is first invited by email,
     which only gives them `no_access` plus the shared group. This goes through
     the stored requests still flagged `hf_senior_pending` and raises each
-    person who has since accepted to `contributor`. Called at bot startup and
-    at the start of each approval. Failures are logged, never raised.
+    person who has since accepted to `contributor`, with write access to the
+    shared and backup groups. A senior stays flagged while the backup group
+    does not exist, and is added to it on the first call after it has been
+    created. Called at bot startup and at the start of each approval.
+    Failures are logged, never raised.
 
     Returns:
         Names of the people whose upgrade was finished on this call
@@ -674,8 +678,10 @@ def finish_pending_seniors(
                 storage.save(request)
                 finished.append(request.name or username)
                 logger.info(f"Finished Hugging Face upgrade for {username}")
-            else:
+            elif error == "not a member yet":
                 logger.info(f"Hugging Face upgrade for {username} still pending: {error}")
+            else:
+                logger.warning(f"Hugging Face upgrade for {username} still pending: {error}")
         except Exception as e:
             logger.error(f"Error finishing Hugging Face upgrade for {username}: {e}")
 
@@ -711,7 +717,28 @@ def _run_huggingface_step(
         errors.append(f":x: Hugging Face access for `{username}` failed: {message}")
         return
 
-    org_name = hf_service.org_name
+    results.append(
+        _record_hf_grant(request, username, level, state, message, hf_service.org_name)
+    )
+
+
+def _record_hf_grant(
+    request: OnboardingRequest,
+    username: str,
+    level: str,
+    state: str,
+    message: Optional[str],
+    org_name: str,
+) -> str:
+    """
+    Record a successful `grant_access` on the request and word it for the admin.
+
+    Sets the request's invitation and pending fields from the state that
+    `HuggingFaceService.grant_access` returned, and returns the summary line.
+    The person stays pending (`hf_senior_pending`) while something is still
+    owed to them: a senior who has yet to accept an invitation, or one whose
+    access is "incomplete" because a senior resource group does not exist.
+    """
     if state in ("invited", "already_invited"):
         request.hf_invitation_sent = True
         request.hf_senior_pending = level == "senior"
@@ -724,14 +751,25 @@ def _run_huggingface_step(
                 f"invitation to {org_name} ({level})"
             )
         if level == "senior":
-            line += ". The bot will finish the upgrade to contributor after they accept"
+            line += (
+                ". The bot will finish the upgrade (contributor, backups group) "
+                "after they accept"
+            )
+    elif state == "incomplete":
+        request.hf_senior_pending = True
+        request.hf_pending_username = username
+        line = (
+            f":warning: Hugging Face: `{username}` is already in {org_name}, set to {level} "
+            f"except: {message}. The bot will add them once the group exists (it checks "
+            "at startup and on each approval)"
+        )
     else:
         request.hf_senior_pending = False
         request.hf_pending_username = ""
         line = f":white_check_mark: Hugging Face: `{username}` is already in {org_name}, set to {level}"
         if message:
             line += f" ({message})"
-    results.append(line)
+    return line
 
 
 def _update_approval_message(client: WebClient, body: dict, status: str, request: OnboardingRequest):

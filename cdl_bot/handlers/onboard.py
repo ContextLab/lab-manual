@@ -371,6 +371,8 @@ def register_onboard_handlers(app: App, config: Config):
             if edited_bio:
                 request.bio_edited = edited_bio
                 save_request(request)
+            else:
+                logger.warning(f"Bio editing failed: {bio_error}")
 
         # Check if a photo already exists in the website repo
         existing_photo = image_service.find_existing_photo(request.name)

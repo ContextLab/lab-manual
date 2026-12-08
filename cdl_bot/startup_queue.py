@@ -351,9 +351,11 @@ def register_startup_queue_handlers(app: App, config: Config):
 
         # Process bio if service available
         if bio_service and request.bio_raw:
-            edited_bio, _ = bio_service.edit_bio(request.bio_raw, name)
+            edited_bio, bio_error = bio_service.edit_bio(request.bio_raw, name)
             if edited_bio:
                 request.bio_edited = edited_bio
+            else:
+                logger.warning(f"Bio editing failed: {bio_error}")
 
         request.update_status(OnboardingStatus.PENDING_APPROVAL)
         save_request(request)
