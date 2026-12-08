@@ -22,9 +22,11 @@ from slack_sdk.errors import SlackApiError
 from ..config import Config
 from ..models.onboarding_request import OnboardingRequest, OnboardingStatus
 from ..services.github_service import GitHubService
+from ..services.huggingface_service import normalize_username as normalize_hf_username
 from ..services.image_service import ImageService
 from ..services.bio_service import BioService
 from ..storage import get_request, save_request, delete_request
+from .approval import build_hf_access_block, warn_if_hf_username_invalid
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,7 @@ def register_workflow_step_handlers(app: App, config: Config):
         - submitter_id: Slack user ID of the new member
         - name: Full name
         - github_username: GitHub username
+        - huggingface_username: Optional Hugging Face username
         - bio: Short bio text
         - website_url: Optional personal website
         - photo_url: Optional URL to profile photo (from file upload)
@@ -79,6 +82,7 @@ def register_workflow_step_handlers(app: App, config: Config):
             submitter_id = inputs.get("submitter_id")
             name = inputs.get("name", "")
             github_username = inputs.get("github_username", "")
+            huggingface_username = normalize_hf_username(inputs.get("huggingface_username") or "")
             bio_raw = inputs.get("bio", "")
             website_url = inputs.get("website_url", "")
             photo_url = inputs.get("photo_url", "")
@@ -127,6 +131,7 @@ def register_workflow_step_handlers(app: App, config: Config):
                 name=name,
                 email=email,
                 github_username=github_username,
+                huggingface_username=huggingface_username,
                 bio_raw=bio_raw,
                 website_url=website_url,
             )
@@ -183,6 +188,7 @@ def register_workflow_step_handlers(app: App, config: Config):
                                 "type": "mrkdwn",
                                 "text": f"*What's next:*\n"
                                 f"• GitHub: Invitation to ContextLab organization\n"
+                                f"• Hugging Face: Invitation to the contextlab organization (if you gave a username)\n"
                                 f"• Calendar: Access to lab calendars\n"
                                 f"• Website: Your profile will be added to context-lab.com",
                             },
@@ -191,6 +197,12 @@ def register_workflow_step_handlers(app: App, config: Config):
                 )
             except SlackApiError as e:
                 logger.error(f"Error sending acknowledgment: {e}")
+
+            # The Hugging Face username is optional, so a bad one does not
+            # fail the step; the admin is told and can pick "Skip".
+            warn_if_hf_username_invalid(
+                client, config.slack.admin_user_id, submitter_id, huggingface_username
+            )
 
             # Send approval request to admin
             _send_workflow_approval_request(client, config, request, github_service)
@@ -259,6 +271,7 @@ def register_workflow_step_handlers(app: App, config: Config):
                                 "type": "mrkdwn",
                                 "text": "*Offboarding Checklist:*\n"
                                 ":ballot_box_with_check: Remove from GitHub ContextLab organization\n"
+                                ":ballot_box_with_check: Remove from Hugging Face contextlab organization\n"
                                 ":ballot_box_with_check: Remove from lab calendars\n"
                                 ":ballot_box_with_check: Update website (remove or move to alumni)\n"
                                 ":ballot_box_with_check: Transfer any relevant files/data\n"
@@ -407,6 +420,7 @@ def _send_workflow_approval_request(
             "text": {
                 "type": "mrkdwn",
                 "text": f"*GitHub Username:* `{request.github_username}`\n"
+                f"*Hugging Face Username:* `{request.huggingface_username or 'Not provided'}`\n"
                 f"*Email:* {request.email or 'Not provided'}\n"
                 f"*Website:* {request.website_url or 'None'}",
             },
@@ -468,6 +482,11 @@ def _send_workflow_approval_request(
                 "initial_options": initial_options if initial_options else None,
             },
         })
+
+    # Hugging Face access level (only when a username was given)
+    hf_access_block = build_hf_access_block(request)
+    if hf_access_block:
+        blocks.append(hf_access_block)
 
     # Calendar permissions info
     blocks.append({

@@ -23,9 +23,14 @@ from slack_sdk.errors import SlackApiError
 from ..config import Config
 from ..models.onboarding_request import OnboardingRequest, OnboardingStatus
 from ..services.github_service import GitHubService
+from ..services.huggingface_service import (
+    normalize_username as normalize_hf_username,
+    validate_username as validate_hf_username,
+)
 from ..services.image_service import ImageService
 from ..services.bio_service import BioService
 from ..storage import get_request, save_request, delete_request
+from .approval import build_hf_access_block
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +211,11 @@ def register_onboard_handlers(app: App, config: Config):
         # Get GitHub username
         github_username = values.get("github_block", {}).get("github_input", {}).get("value", "")
 
+        # Get Hugging Face username (optional); accepts @name or a profile URL
+        huggingface_username = normalize_hf_username(
+            values.get("huggingface_block", {}).get("huggingface_input", {}).get("value") or ""
+        )
+
         # Get bio
         bio_raw = values.get("bio_block", {}).get("bio_input", {}).get("value", "")
 
@@ -304,8 +314,43 @@ def register_onboard_handlers(app: App, config: Config):
                 logger.error(f"Error sending validation error: {e}")
             return
 
+        # Validate Hugging Face username (only when one was given)
+        if huggingface_username:
+            is_valid, error_msg = validate_hf_username(huggingface_username)
+
+            if not is_valid:
+                # Send error message and re-prompt
+                try:
+                    client.chat_postMessage(
+                        channel=request.slack_channel_id,
+                        text=f"The Hugging Face username '{huggingface_username}' could not be confirmed. Please check and try again.",
+                        blocks=[
+                            {
+                                "type": "section",
+                                "text": {
+                                    "type": "mrkdwn",
+                                    "text": f":warning: *Hugging Face username not confirmed*\n\nThe username `{huggingface_username}` could not be confirmed on Hugging Face ({error_msg}). Please double-check the spelling and try again, or leave the field empty if you don't have an account.",
+                                },
+                            },
+                            {
+                                "type": "actions",
+                                "elements": [
+                                    {
+                                        "type": "button",
+                                        "text": {"type": "plain_text", "text": "Try Again"},
+                                        "action_id": "retry_github_username",
+                                    }
+                                ],
+                            },
+                        ],
+                    )
+                except SlackApiError as e:
+                    logger.error(f"Error sending validation error: {e}")
+                return
+
         # Update the request
         request.github_username = github_username
+        request.huggingface_username = huggingface_username
         request.bio_raw = bio_raw
         request.website_url = website_url
         request.role = role
@@ -372,6 +417,7 @@ def register_onboard_handlers(app: App, config: Config):
                             "text": (
                                 f"*What's next:*\n"
                                 f"• GitHub: Invitation to ContextLab organization\n"
+                                f"• Hugging Face: Invitation to the contextlab organization (if you gave a username)\n"
                                 f"• Calendar: Access to lab calendars\n"
                                 f"• Website: Your bio will be added to the people page\n\n"
                                 f"{photo_status}"
@@ -514,6 +560,7 @@ def _build_welcome_message(user_name: str) -> list:
                 "type": "mrkdwn",
                 "text": "I'm the CDL onboarding bot. I'll help you get set up with:\n\n"
                 "• *GitHub:* Access to the ContextLab organization\n"
+                "• *Hugging Face:* Access to the contextlab organization (optional; have your username ready if you have an account)\n"
                 "• *Calendars:* Access to lab calendars\n"
                 "• *Website:* Adding your profile to context-lab.com",
             },
@@ -629,6 +676,18 @@ def _build_form_blocks(role=None, grad_type=None):
         },
         {
             "type": "input",
+            "block_id": "huggingface_block",
+            "optional": True,
+            "element": {
+                "type": "plain_text_input",
+                "action_id": "huggingface_input",
+                "placeholder": {"type": "plain_text", "text": "e.g., julien-c"},
+            },
+            "label": {"type": "plain_text", "text": "Hugging Face Username (optional)"},
+            "hint": {"type": "plain_text", "text": "Your Hugging Face username, if you have an account. We'll invite you to the contextlab organization."},
+        },
+        {
+            "type": "input",
             "block_id": "bio_block",
             "element": {
                 "type": "plain_text_input",
@@ -739,6 +798,7 @@ def _send_approval_request(
             "text": {
                 "type": "mrkdwn",
                 "text": f"*GitHub Username:* `{request.github_username}`\n"
+                f"*Hugging Face Username:* `{request.huggingface_username or 'Not provided'}`\n"
                 f"*Email:* {request.email or 'Not provided'}\n"
                 f"*Website:* {request.website_url or 'None'}\n"
                 f"*Role:* {_format_role_display(request)}",
@@ -800,6 +860,11 @@ def _send_approval_request(
             "initial_options": initial_options,
         },
     })
+
+    # Hugging Face access level (only when a username was given)
+    hf_access_block = build_hf_access_block(request)
+    if hf_access_block:
+        blocks.append(hf_access_block)
 
     # Calendar permissions (using default values)
     blocks.append({

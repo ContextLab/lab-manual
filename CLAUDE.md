@@ -30,7 +30,7 @@ cdl-bot restart      # Stop + start
 cdl-bot status       # Show running state
 cdl-bot logs         # Tail log file
 ```
-Requires `.env` in `cdl_bot/` with Slack tokens, GitHub PAT, and optionally Google/Anthropic credentials.
+Requires `.env` in `cdl_bot/` with Slack tokens, GitHub PAT, and optionally Google/Anthropic/Hugging Face (`HF_ORG_TOKEN`) credentials.
 
 ## Project Structure
 

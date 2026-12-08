@@ -34,13 +34,28 @@ cdl-bot logs     # Tail the log file
 
 Two entry points for new members:
 
-1. **Workflow Builder** (recommended): New member runs "Join the lab!" workflow. Bot validates GitHub username, sends admin approval, then invites to GitHub org, shares calendars, processes profile photo.
+1. **Workflow Builder** (recommended): New member runs "Join the lab!" workflow. Bot validates GitHub username, sends admin approval, then invites to GitHub org, gives Hugging Face access, shares calendars, processes profile photo.
 
-2. **Admin-initiated**: `/cdl-onboard @user` opens a form for the new member. Collects GitHub username, bio, photo, website. Bio edited to CDL style via Claude. Photo gets hand-drawn green border.
+2. **Admin-initiated**: `/cdl-onboard @user` opens a form for the new member. Collects GitHub username, Hugging Face username (optional), bio, photo, website. Bio edited to CDL style via Claude. Photo gets hand-drawn green border.
+
+**Hugging Face access.** When the new member gave a Hugging Face username (a bare name, `@name`, or a profile URL), the approval message shows a "Hugging Face access" selector with three options:
+
+| Option | Organization role | Shared resource group | Default for |
+|-|-|-|-|
+| Senior | `contributor` | `write` | Graduate Student, Postdoctoral Researcher, Lab Manager, Research Scientist |
+| Member | `no_access` | `read` | Everyone else, and requests with no role (all Workflow Builder requests) |
+| Skip | unchanged | unchanged | Never |
+
+On approval the bot acts through the Hugging Face API:
+
+- Someone already in the organization is set to the selected roles, keeping every resource group they are already in. An existing role that is higher than the target is left alone.
+- Someone not yet in the organization gets an email invitation from Hugging Face to the shared resource group, and has to accept it. Accepting gives them `no_access` plus the group role, which is all a "Member" needs. A "Senior" is raised to `contributor` afterwards: the bot checks for accepted invitations each time it starts and each time an onboarding request is approved.
+
+No username means the step is skipped. If `HF_ORG_TOKEN` is not set, the admin summary asks for the person to be added by hand. In the Workflow Builder paths the username comes from the optional `huggingface_username` input of the "Process CDL Onboarding" step, or from a "Hugging Face username: ..." line (or a huggingface.co profile link) in the workflow's message to the admin.
 
 ### Offboarding (`/cdl-offboard` or Workflow Builder)
 
-Admin selects access to revoke (GitHub, calendars). Generates a checklist — does NOT auto-remove anyone.
+Admin selects access to revoke (GitHub and Hugging Face, calendars). Generates a checklist and does NOT auto-remove anyone. The checklist links to the GitHub people page and to the Hugging Face members page (https://huggingface.co/organizations/contextlab/settings/members); removal from both is done by hand.
 
 ### Term Scheduling (`/cdl-schedule`)
 
@@ -93,6 +108,9 @@ Optional:
 - `GOOGLE_CREDENTIALS_FILE` — Service account JSON for calendar sharing
 - `GOOGLE_CALENDAR_*` — Calendar IDs
 - `ANTHROPIC_API_KEY` — For Claude bio editing
+- `HF_ORG_TOKEN`: Fine-grained Hugging Face token scoped to the organization, with "Write access to organizations settings / member management" and "Write to resource groups". Without it the Hugging Face step is left to the admin
+- `HF_ORG_NAME`: Hugging Face organization (default `contextlab`)
+- `HF_SHARED_GROUP`: Shared resource group new members are added to (default `lab-shared`); it must already exist
 
 ## Testing
 
@@ -117,7 +135,7 @@ cdl_bot/
 │   └── projects.json     # Project database (emojis, channels, descriptions)
 ├── handlers/
 │   ├── onboard.py        # /cdl-onboard
-│   ├── approval.py       # Admin approval workflow
+│   ├── approval.py       # Admin approval workflow (GitHub, Hugging Face, calendars)
 │   ├── offboard.py       # /cdl-offboard
 │   ├── schedule.py       # /cdl-schedule term scheduling flow
 │   └── workflow_step.py  # Workflow Builder custom steps
@@ -126,6 +144,7 @@ cdl_bot/
 │   └── scheduling_session.py
 └── services/
     ├── github_service.py      # GitHub org invitations
+    ├── huggingface_service.py # Hugging Face org access (invite, roles, shared group)
     ├── calendar_service.py    # Google Calendar sharing
     ├── image_service.py       # Photo border processing (Pillow)
     ├── bio_service.py         # Bio editing via Claude API

@@ -16,7 +16,13 @@ from ..config import Config, GoogleCalendarConfig
 from ..models.onboarding_request import OnboardingRequest, OnboardingStatus
 from ..services.github_service import GitHubService
 from ..services.calendar_service import CalendarService
-from ..storage import get_request, save_request, delete_request
+from ..services.huggingface_service import (
+    ACCESS_LEVELS,
+    HuggingFaceService,
+    default_access_level,
+    validate_username as validate_hf_username,
+)
+from ..storage import RequestStorage, get_request, get_storage, save_request, delete_request
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +38,8 @@ def register_approval_handlers(app: App, config: Config):
             config.google_calendar.credentials_file,
             config.google_calendar.calendars,
         )
+
+    hf_service = create_hf_service(config)
 
     @app.action("approve_onboarding")
     def handle_approve(ack, body, client: WebClient, action):
@@ -55,6 +63,7 @@ def register_approval_handlers(app: App, config: Config):
         selected_team_ids = _get_selected_teams(body)
 
         request.github_teams = selected_team_ids
+        request.hf_access = _get_selected_hf_access(body, request)
         request.approved_by = admin_id
         request.update_status(OnboardingStatus.GITHUB_PENDING)
         save_request(request)
@@ -63,7 +72,7 @@ def register_approval_handlers(app: App, config: Config):
         _update_approval_message(client, body, "Approved", request)
 
         # Process the approval
-        _process_approval(client, config, request, github_service, calendar_service)
+        _process_approval(client, config, request, github_service, calendar_service, hf_service)
 
     @app.action("reject_onboarding")
     def handle_reject(ack, body, client: WebClient, action):
@@ -205,6 +214,11 @@ def register_approval_handlers(app: App, config: Config):
         """Handle GitHub team selection (just acknowledge, we'll read the value on approval)."""
         ack()
 
+    @app.action("hf_access_select")
+    def handle_hf_access_select(ack, body):
+        """Handle Hugging Face access selection (just acknowledge, we'll read the value on approval)."""
+        ack()
+
     # ========== Workflow-initiated onboarding approval handlers ==========
     # These handlers are for approving onboarding requests that came through
     # Workflow Builder workflows (member-initiated) rather than slash commands.
@@ -230,6 +244,7 @@ def register_approval_handlers(app: App, config: Config):
         selected_team_ids = _get_selected_teams(body)
 
         request.github_teams = selected_team_ids
+        request.hf_access = _get_selected_hf_access(body, request)
         request.approved_by = admin_id
         request.update_status(OnboardingStatus.GITHUB_PENDING)
         save_request(request)
@@ -238,7 +253,7 @@ def register_approval_handlers(app: App, config: Config):
         _update_approval_message(client, body, "Approved", request)
 
         # Process the approval
-        _process_approval(client, config, request, github_service, calendar_service)
+        _process_approval(client, config, request, github_service, calendar_service, hf_service)
 
         # Complete the workflow step (if it came from a workflow)
         try:
@@ -485,10 +500,234 @@ def _get_selected_teams(body: dict) -> list[int]:
     return []
 
 
+HF_ACCESS_BLOCK_ID = "hf_access_block"
+HF_ACCESS_ACTION_ID = "hf_access_select"
+
+_HF_ACCESS_OPTIONS = [
+    {
+        "text": {"type": "plain_text", "text": "Senior"},
+        "description": {
+            "type": "plain_text",
+            "text": "Contributor in the organization, write access to shared storage",
+        },
+        "value": "senior",
+    },
+    {
+        "text": {"type": "plain_text", "text": "Member"},
+        "description": {
+            "type": "plain_text",
+            "text": "Read-only access to shared storage, nothing of their own",
+        },
+        "value": "member",
+    },
+    {
+        "text": {"type": "plain_text", "text": "Skip"},
+        "description": {"type": "plain_text", "text": "Do not add to Hugging Face"},
+        "value": "skip",
+    },
+]
+
+
+def create_hf_service(config: Config) -> Optional[HuggingFaceService]:
+    """Build the Hugging Face service, or None when it is not configured."""
+    if not config.huggingface:
+        return None
+    return HuggingFaceService(
+        config.huggingface.token,
+        config.huggingface.org_name,
+        config.huggingface.shared_group,
+    )
+
+
+def build_hf_access_block(request: OnboardingRequest) -> Optional[dict]:
+    """
+    Build the "Hugging Face access" selector for an approval message.
+
+    Returns None when the request has no Hugging Face username, in which case
+    the selector is not shown. The default is "senior" for the senior lab
+    roles and "member" for everyone else.
+    """
+    if not request.huggingface_username:
+        return None
+
+    default = request.hf_access or default_access_level(request.role)
+    initial = next(
+        (o for o in _HF_ACCESS_OPTIONS if o["value"] == default),
+        _HF_ACCESS_OPTIONS[1],
+    )
+    return {
+        "type": "section",
+        "block_id": HF_ACCESS_BLOCK_ID,
+        "text": {
+            "type": "mrkdwn",
+            "text": f"*Hugging Face access* for `{request.huggingface_username}`:",
+        },
+        "accessory": {
+            "type": "radio_buttons",
+            "action_id": HF_ACCESS_ACTION_ID,
+            "options": _HF_ACCESS_OPTIONS,
+            "initial_option": initial,
+        },
+    }
+
+
+def _get_selected_hf_access(body: dict, request: OnboardingRequest) -> str:
+    """
+    Extract the selected Hugging Face access level from the message state.
+
+    Falls back to the default for the request's role when the message carries
+    no selection, and returns "" when the request has no Hugging Face username.
+    """
+    if not request.huggingface_username:
+        return ""
+
+    valid = {opt["value"] for opt in _HF_ACCESS_OPTIONS}
+    try:
+        state = body.get("state", {}).get("values", {})
+        for block_id, block_data in state.items():
+            if HF_ACCESS_ACTION_ID in block_data:
+                selected = block_data[HF_ACCESS_ACTION_ID].get("selected_option") or {}
+                if selected.get("value") in valid:
+                    return selected["value"]
+    except (KeyError, AttributeError, TypeError) as e:
+        logger.warning(f"Error parsing Hugging Face access selection: {e}")
+
+    return default_access_level(request.role)
+
+
+def warn_if_hf_username_invalid(
+    client: WebClient,
+    channel: str,
+    submitter_id: str,
+    username: str,
+    thread_ts: Optional[str] = None,
+):
+    """
+    Tell the admin when a Hugging Face username could not be confirmed.
+
+    Used by the workflow paths, where the member cannot be asked to retry.
+    The request continues either way; the admin can pick "Skip" on approval.
+    """
+    if not username:
+        return
+    is_valid, error_msg = validate_hf_username(username)
+    if is_valid:
+        return
+    try:
+        client.chat_postMessage(
+            channel=channel,
+            text=f":warning: Hugging Face username `{username}` for <@{submitter_id}> "
+            f"could not be confirmed: {error_msg}",
+            thread_ts=thread_ts,
+        )
+    except SlackApiError as e:
+        logger.error(f"Error sending Hugging Face username warning: {e}")
+
+
+def finish_pending_seniors(
+    storage: RequestStorage,
+    hf_service: Optional[HuggingFaceService],
+) -> list[str]:
+    """
+    Finish the Hugging Face upgrade for seniors who have accepted their invitation.
+
+    A senior who was not yet in the organization is first invited by email,
+    which only gives them `no_access` plus the shared group. This goes through
+    the stored requests still flagged `hf_senior_pending` and raises each
+    person who has since accepted to `contributor`. Called at bot startup and
+    at the start of each approval. Failures are logged, never raised.
+
+    Returns:
+        Names of the people whose upgrade was finished on this call
+    """
+    finished: list[str] = []
+    if hf_service is None:
+        return finished
+
+    try:
+        pending = [r for r in storage.get_all().values() if r.hf_senior_pending]
+    except Exception as e:
+        logger.error(f"Error reading pending Hugging Face upgrades: {e}")
+        return finished
+
+    for request in pending:
+        try:
+            success, error = hf_service.finish_senior(request.huggingface_username)
+            if success:
+                request.hf_senior_pending = False
+                storage.save(request)
+                finished.append(request.name or request.huggingface_username)
+                logger.info(f"Finished Hugging Face upgrade for {request.huggingface_username}")
+            else:
+                logger.info(
+                    f"Hugging Face upgrade for {request.huggingface_username} still pending: {error}"
+                )
+        except Exception as e:
+            logger.error(f"Error finishing Hugging Face upgrade for {request.huggingface_username}: {e}")
+
+    return finished
+
+
+def _run_huggingface_step(
+    request: OnboardingRequest,
+    hf_service: Optional[HuggingFaceService],
+    results: list,
+    errors: list,
+):
+    """Give the new member Hugging Face access, adding one line to results or errors."""
+    username = request.huggingface_username
+
+    if not username:
+        results.append(":information_source: Hugging Face: no username given, skipped")
+        return
+
+    if request.hf_access == "skip":
+        results.append(f":information_source: Hugging Face: skipped for `{username}`, as selected")
+        return
+
+    if hf_service is None:
+        errors.append(f":warning: Hugging Face not configured; add `{username}` by hand")
+        return
+
+    level = request.hf_access if request.hf_access in ACCESS_LEVELS else default_access_level(request.role)
+    request.hf_access = level
+
+    success, message, state = hf_service.grant_access(username, level)
+    if not success:
+        errors.append(f":x: Hugging Face access for `{username}` failed: {message}")
+        return
+
+    org_name = hf_service.org_name
+    if state in ("invited", "already_invited"):
+        request.hf_invitation_sent = True
+        request.hf_senior_pending = level == "senior"
+        if state == "invited":
+            line = f":white_check_mark: Hugging Face email invitation sent to `{username}` ({level})"
+        else:
+            line = (
+                f":white_check_mark: Hugging Face: `{username}` already has a pending "
+                f"invitation to {org_name} ({level})"
+            )
+        if level == "senior":
+            line += ". The bot will finish the upgrade to contributor after they accept"
+    else:
+        request.hf_senior_pending = False
+        line = f":white_check_mark: Hugging Face: `{username}` is already in {org_name}, set to {level}"
+        if message:
+            line += f" ({message})"
+    results.append(line)
+
+
 def _update_approval_message(client: WebClient, body: dict, status: str, request: OnboardingRequest):
     """Update the approval message to show the result."""
     channel = body["channel"]["id"]
     ts = body["message"]["ts"]
+
+    hf_line = ""
+    if request.huggingface_username:
+        hf_line = f"\n*Hugging Face:* `{request.huggingface_username}`"
+        if request.hf_access:
+            hf_line += f" ({request.hf_access})"
 
     try:
         client.chat_update(
@@ -502,7 +741,8 @@ def _update_approval_message(client: WebClient, body: dict, status: str, request
                         "type": "mrkdwn",
                         "text": f":white_check_mark: *Onboarding Request - {status}*\n\n"
                         f"*Member:* {request.name} (<@{request.slack_user_id}>)\n"
-                        f"*GitHub:* `{request.github_username}`",
+                        f"*GitHub:* `{request.github_username}`"
+                        f"{hf_line}",
                     },
                 },
                 {
@@ -526,10 +766,15 @@ def _process_approval(
     request: OnboardingRequest,
     github_service: GitHubService,
     calendar_service: Optional[CalendarService],
+    hf_service: Optional[HuggingFaceService] = None,
 ):
     """Process an approved onboarding request."""
     results = []
     errors = []
+
+    # 0. Finish Hugging Face upgrades left over from earlier approvals
+    for finished_name in finish_pending_seniors(get_storage(), hf_service):
+        results.append(f":white_check_mark: Hugging Face: finished the contributor upgrade for {finished_name}")
 
     # 1. Send GitHub invitation
     success, error = github_service.invite_user(
@@ -541,6 +786,10 @@ def _process_approval(
         request.github_invitation_sent = True
     else:
         errors.append(f":x: GitHub invitation failed: {error}")
+    save_request(request)
+
+    # 1b. Give Hugging Face access
+    _run_huggingface_step(request, hf_service, results, errors)
     save_request(request)
 
     # 2. Send calendar invitations
@@ -669,6 +918,18 @@ def _process_approval(
                 "type": "mrkdwn",
                 "text": ":octocat: *GitHub:* Check your email for an invitation to join the ContextLab organization. "
                 "Once you accept, you'll have access to our repositories.",
+            },
+        })
+
+    if request.hf_invitation_sent:
+        hf_org = hf_service.org_name if hf_service else "contextlab"
+        member_blocks.append({
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": f":hugging_face: *Hugging Face:* Check your email for an invitation from Hugging Face "
+                f"to join the {hf_org} organization. You need to accept it to get access to the lab's "
+                "shared storage.",
             },
         })
 

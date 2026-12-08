@@ -45,6 +45,12 @@ class OnboardingRequest:
     github_teams: list = field(default_factory=list)
     github_invitation_sent: bool = False
 
+    # Hugging Face
+    huggingface_username: str = ""
+    hf_access: str = ""  # "senior", "member", "skip", or "" (not chosen yet)
+    hf_invitation_sent: bool = False
+    hf_senior_pending: bool = False  # Senior invited as a non-member; still needs finish_senior
+
     # Google Calendar
     calendar_permissions: dict = field(default_factory=dict)
     calendar_invites_sent: bool = False
@@ -95,6 +101,10 @@ class OnboardingRequest:
             "github_username": self.github_username,
             "github_teams": self.github_teams,
             "github_invitation_sent": self.github_invitation_sent,
+            "huggingface_username": self.huggingface_username,
+            "hf_access": self.hf_access,
+            "hf_invitation_sent": self.hf_invitation_sent,
+            "hf_senior_pending": self.hf_senior_pending,
             "calendar_permissions": self.calendar_permissions,
             "calendar_invites_sent": self.calendar_invites_sent,
             "role": self.role,
@@ -127,6 +137,10 @@ class OnboardingRequest:
             github_username=data.get("github_username", ""),
             github_teams=data.get("github_teams", []),
             github_invitation_sent=data.get("github_invitation_sent", False),
+            huggingface_username=data.get("huggingface_username", ""),
+            hf_access=data.get("hf_access", ""),
+            hf_invitation_sent=data.get("hf_invitation_sent", False),
+            hf_senior_pending=data.get("hf_senior_pending", False),
             calendar_permissions=data.get("calendar_permissions", {}),
             calendar_invites_sent=data.get("calendar_invites_sent", False),
             role=data.get("role", ""),
@@ -156,6 +170,12 @@ class OnboardingRequest:
             f"*GitHub:* {self.github_username or 'Not provided'}",
             f"*Status:* {self.status.value}",
         ]
+
+        if self.huggingface_username:
+            hf_str = self.huggingface_username
+            if self.hf_access:
+                hf_str += f" ({self.hf_access})"
+            lines.append(f"*Hugging Face:* {hf_str}")
 
         if self.role:
             role_str = self.role

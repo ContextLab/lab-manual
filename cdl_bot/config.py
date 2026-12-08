@@ -148,6 +148,33 @@ class LLMConfig:
         )
 
 
+@dataclass
+class HuggingFaceConfig:
+    """Hugging Face organization configuration (optional).
+
+    The token is a fine-grained token scoped to the organization, with "Write
+    access to organizations settings / member management" and "Write to
+    resource groups".
+    """
+    token: str
+    org_name: str = "contextlab"
+    shared_group: str = "lab-shared"
+
+    @classmethod
+    def from_env(cls) -> "HuggingFaceConfig":
+        """Load Hugging Face configuration from environment variables."""
+        token = os.environ.get("HF_ORG_TOKEN")
+
+        if not token:
+            raise ValueError("HF_ORG_TOKEN environment variable is required")
+
+        return cls(
+            token=token,
+            org_name=os.environ.get("HF_ORG_NAME", "contextlab"),
+            shared_group=os.environ.get("HF_SHARED_GROUP", "lab-shared"),
+        )
+
+
 # The bot referred to this config as `anthropic` throughout. The name is kept
 # as an alias so existing call sites keep working while they migrate.
 AnthropicConfig = LLMConfig
@@ -160,6 +187,7 @@ class Config:
     github: GitHubConfig
     google_calendar: Optional[GoogleCalendarConfig]
     anthropic: Optional[LLMConfig]
+    huggingface: Optional[HuggingFaceConfig] = None
 
     # Image processing settings
     border_color: tuple = (0, 105, 62)  # Dartmouth green RGB
@@ -189,6 +217,11 @@ class Config:
         except ValueError:
             anthropic = None
 
+        try:
+            huggingface = HuggingFaceConfig.from_env()
+        except ValueError:
+            huggingface = None
+
         # Optional: website repo path for add_borders.py
         website_repo_path = os.environ.get("WEBSITE_REPO_PATH")
         website_path = Path(website_repo_path) if website_repo_path else None
@@ -198,6 +231,7 @@ class Config:
             github=github,
             google_calendar=google_calendar,
             anthropic=anthropic,
+            huggingface=huggingface,
             website_repo_path=website_path,
         )
 

@@ -262,3 +262,122 @@ class TestOnboardingRequest:
 
         request.update_status(OnboardingStatus.PENDING_APPROVAL)
         assert request.updated_at > original_updated
+
+
+class TestHuggingFaceFields:
+    """Tests for the Hugging Face fields on OnboardingRequest."""
+
+    def test_defaults(self):
+        """New requests start with no Hugging Face information."""
+        request = OnboardingRequest(
+            slack_user_id="U12345678",
+            slack_channel_id="C87654321",
+            name="Test User",
+        )
+        assert request.huggingface_username == ""
+        assert request.hf_access == ""
+        assert request.hf_invitation_sent is False
+        assert request.hf_senior_pending is False
+
+    def test_serialization_includes_fields(self):
+        """to_dict carries all four Hugging Face fields."""
+        request = OnboardingRequest(
+            slack_user_id="U12345678",
+            slack_channel_id="C87654321",
+            name="Test User",
+            huggingface_username="testuser-hf",
+            hf_access="senior",
+            hf_invitation_sent=True,
+            hf_senior_pending=True,
+        )
+        data = request.to_dict()
+        assert data["huggingface_username"] == "testuser-hf"
+        assert data["hf_access"] == "senior"
+        assert data["hf_invitation_sent"] is True
+        assert data["hf_senior_pending"] is True
+
+    def test_roundtrip_through_json(self):
+        """The fields survive to_dict -> JSON -> from_dict."""
+        original = OnboardingRequest(
+            slack_user_id="U12345678",
+            slack_channel_id="C87654321",
+            name="Test User",
+            huggingface_username="testuser-hf",
+            hf_access="member",
+            hf_invitation_sent=True,
+            hf_senior_pending=False,
+        )
+        restored = OnboardingRequest.from_dict(json.loads(json.dumps(original.to_dict())))
+        assert restored.huggingface_username == "testuser-hf"
+        assert restored.hf_access == "member"
+        assert restored.hf_invitation_sent is True
+        assert restored.hf_senior_pending is False
+
+    def test_old_dict_without_fields_still_loads(self):
+        """Requests stored before the Hugging Face step existed load with defaults."""
+        old_data = {
+            "slack_user_id": "U12345678",
+            "slack_channel_id": "C87654321",
+            "name": "Test User",
+            "email": "test@example.com",
+            "github_username": "testuser",
+            "github_teams": [1, 2],
+            "github_invitation_sent": True,
+            "calendar_permissions": {"Lab": "reader"},
+            "calendar_invites_sent": True,
+            "role": "Graduate Student",
+            "status": "ready_for_website",
+            "created_at": "2024-01-15T10:30:00",
+            "updated_at": "2024-01-15T11:00:00",
+        }
+        request = OnboardingRequest.from_dict(old_data)
+
+        assert request.github_username == "testuser"
+        assert request.status == OnboardingStatus.READY_FOR_WEBSITE
+        assert request.huggingface_username == ""
+        assert request.hf_access == ""
+        assert request.hf_invitation_sent is False
+        assert request.hf_senior_pending is False
+
+    def test_old_request_file_loads_from_storage(self, tmp_path):
+        """A requests.json written before the Hugging Face step loads, and re-saves with the new keys."""
+        from cdl_bot.storage import RequestStorage
+
+        storage_path = tmp_path / "requests.json"
+        storage_path.write_text(json.dumps({
+            "U12345678": {
+                "slack_user_id": "U12345678",
+                "slack_channel_id": "C87654321",
+                "name": "Test User",
+                "github_username": "testuser",
+                "status": "calendar_pending",
+            },
+        }))
+
+        storage = RequestStorage(storage_path)
+        request = storage.get("U12345678")
+        assert request is not None
+        assert request.hf_senior_pending is False
+
+        request.huggingface_username = "testuser-hf"
+        request.hf_senior_pending = True
+        storage.save(request)
+
+        on_disk = json.loads(storage_path.read_text())["U12345678"]
+        assert on_disk["huggingface_username"] == "testuser-hf"
+        assert on_disk["hf_senior_pending"] is True
+
+    def test_summary_mentions_hugging_face(self):
+        """get_summary shows the username and chosen level, and nothing when there is no username."""
+        request = OnboardingRequest(
+            slack_user_id="U12345678",
+            slack_channel_id="C87654321",
+            name="Test User",
+        )
+        assert "Hugging Face" not in request.get_summary()
+
+        request.huggingface_username = "testuser-hf"
+        assert "*Hugging Face:* testuser-hf" in request.get_summary()
+
+        request.hf_access = "senior"
+        assert "*Hugging Face:* testuser-hf (senior)" in request.get_summary()

@@ -23,9 +23,14 @@ from slack_sdk.errors import SlackApiError
 from ..config import Config
 from ..models.onboarding_request import OnboardingRequest, OnboardingStatus
 from ..services.github_service import GitHubService
+from ..services.huggingface_service import (
+    is_valid_username_format as is_valid_hf_username_format,
+    normalize_username as normalize_hf_username,
+)
 from ..services.bio_service import BioService
 from ..storage import get_request, save_request, delete_request
 from ..startup_queue import StartupQueueProcessor
+from .approval import build_hf_access_block, warn_if_hf_username_invalid
 
 logger = logging.getLogger(__name__)
 
@@ -278,6 +283,10 @@ def _parse_workflow_message(text: str) -> dict:
             result["github_username"] = match.group(1).strip()
             break
 
+    huggingface_username = _parse_huggingface_username(text)
+    if huggingface_username:
+        result["huggingface_username"] = huggingface_username
+
     email_patterns = [
         r"(?:gmail|email)[^@\n]*?(?:Answer to:[^\n]*)?\n*([\w\.-]+@[\w\.-]+\.\w+)",
         r"([\w\.-]+@(?:gmail\.com|dartmouth\.edu))",
@@ -289,6 +298,75 @@ def _parse_workflow_message(text: str) -> dict:
             break
 
     return result
+
+
+_HF_URL_RE = re.compile(r"(?:huggingface\.co|hf\.co)/+[^\s|>]+", re.IGNORECASE)
+
+
+def _parse_huggingface_username(text: str) -> str:
+    """
+    Find a Hugging Face username in a Workflow Builder message.
+
+    Tolerates the forms the workflow might send:
+    - "Hugging Face username: foo" / "HuggingFace: foo" on one line
+    - a question line mentioning Hugging Face with the answer on a following
+      line (an "Answer to: ..." line in between is skipped)
+    - a huggingface.co/<name> profile URL anywhere in the message
+
+    A leading @ or a profile URL is reduced to the bare username. Returns ""
+    when nothing usable is found (including answers like "none" or "n/a").
+    """
+    not_an_answer = {"blank", "none", "no", "n/a", "na", "-"}
+
+    def usable(candidate: str) -> str:
+        if candidate.strip().lower() in not_an_answer:
+            return ""
+        username = normalize_hf_username(candidate)
+        return username if is_valid_hf_username_format(username) else ""
+
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        line = line.strip()
+        if line.startswith("Answer to:"):
+            continue
+        if not re.search(r"hugging\s*face", line, re.IGNORECASE):
+            continue
+
+        # A profile URL on this line (the line may be the answer itself)
+        url_on_line = _HF_URL_RE.search(line)
+        if url_on_line:
+            username = usable(url_on_line.group(0))
+            if username:
+                return username
+            if not re.search(r"hugging\s+face", line, re.IGNORECASE):
+                continue  # only a non-profile URL, not a question label
+
+        # "label: value" on the same line
+        same_line = re.search(r"hugging\s*face[^:?]*:\s*(\S+)\s*$", line, re.IGNORECASE)
+        if same_line:
+            username = usable(same_line.group(1))
+            if username:
+                return username
+
+        # Answer on one of the next lines
+        for j in range(i + 1, min(i + 4, len(lines))):
+            next_line = lines[j].strip()
+            if not next_line or next_line.startswith("Answer to:"):
+                continue
+            if "?" in next_line or next_line.startswith("What"):
+                break  # the next question: this one was left unanswered
+            username = usable(next_line)
+            if username:
+                return username
+            break
+
+    # A profile URL anywhere in the message
+    for url_match in _HF_URL_RE.finditer(text):
+        username = usable(url_match.group(0))
+        if username:
+            return username
+
+    return ""
 
 
 def _process_complete_workflow_submission(
@@ -303,6 +381,7 @@ def _process_complete_workflow_submission(
     """Process a complete workflow submission and send approval request."""
 
     github_username = data.get("github_username", "")
+    huggingface_username = data.get("huggingface_username", "")
     email = data.get("email", "")
     name = data.get("name", "")
     bio_raw = data.get("bio", "")
@@ -336,6 +415,9 @@ def _process_complete_workflow_submission(
                 pass
             # Continue anyway - admin can handle it
 
+    # Same for the (optional) Hugging Face username
+    warn_if_hf_username_invalid(client, admin_channel, submitter_id, huggingface_username)
+
     # Open DM channel with the new member
     try:
         dm_response = client.conversations_open(users=[submitter_id])
@@ -351,6 +433,7 @@ def _process_complete_workflow_submission(
         name=name,
         email=email,
         github_username=github_username,
+        huggingface_username=huggingface_username,
         bio_raw=bio_raw,
         website_url=website_url,
     )
@@ -416,6 +499,7 @@ def _send_workflow_approval_request(
             "text": {
                 "type": "mrkdwn",
                 "text": f"*GitHub Username:* `{request.github_username or 'Not provided'}`\n"
+                f"*Hugging Face Username:* `{request.huggingface_username or 'Not provided'}`\n"
                 f"*Email:* {request.email or 'Not provided'}\n"
                 f"*Website:* {request.website_url or 'None'}",
             },
@@ -468,6 +552,11 @@ def _send_workflow_approval_request(
                 "initial_options": initial_options if initial_options else None,
             },
         })
+
+    # Hugging Face access level (only when a username was given)
+    hf_access_block = build_hf_access_block(request)
+    if hf_access_block:
+        blocks.append(hf_access_block)
 
     # Calendar permissions info
     blocks.append({

@@ -10,6 +10,7 @@ Features:
 - Interactive forms for collecting member information
 - Admin approval workflow for all actions
 - GitHub organization invitations
+- Hugging Face organization access
 - Google Calendar sharing
 - Photo processing (hand-drawn green borders)
 - Bio editing via Claude API
@@ -27,6 +28,8 @@ Optional Environment Variables:
     GOOGLE_CREDENTIALS_FILE - Path to Google service account JSON
     GOOGLE_CALENDAR_* - Calendar IDs for each calendar
     ANTHROPIC_API_KEY - For bio editing feature
+    HF_ORG_TOKEN - Hugging Face token for organization access
+    HF_ORG_NAME, HF_SHARED_GROUP - Hugging Face organization and shared resource group
 """
 
 import logging
@@ -38,12 +41,13 @@ from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from .config import get_config, Config
 from .handlers.onboard import register_onboard_handlers
-from .handlers.approval import register_approval_handlers
+from .handlers.approval import register_approval_handlers, create_hf_service, finish_pending_seniors
 from .handlers.offboard import register_offboard_handlers
 from .handlers.workflow_step import register_workflow_step_handlers
 from .handlers.workflow_listener import register_workflow_listener_handlers
 from .handlers.website_approval import register_website_approval_handlers
 from .handlers.schedule import register_schedule_handlers
+from .storage import get_storage
 from .startup_queue import process_startup_queue, StartupQueueProcessor, register_startup_queue_handlers
 
 # Configure logging
@@ -101,7 +105,7 @@ def create_app(config: Config) -> App:
 
 `/cdl-onboard @user` - Start onboarding a new lab member
   • Opens a form for the member to fill out their info
-  • Collects GitHub username, bio, photo, and website URL
+  • Collects GitHub username, Hugging Face username (optional), bio, photo, and website URL
   • Sends request to admin for approval
 
 `/cdl-offboard` - Start the offboarding process
@@ -121,6 +125,7 @@ def create_app(config: Config) -> App:
 *Admin-Only Features:*
 • Approve/reject onboarding requests
 • Select GitHub teams for new members
+• Select Hugging Face access (senior, member, or skip) for new members
 • Initiate offboarding for any member
 • Request changes to submitted information
 """
@@ -161,8 +166,22 @@ def main():
                 "Bio editing not configured (set DARTMOUTH_CHAT_API_KEY)"
             )
 
+        if config.huggingface:
+            logger.info("Hugging Face integration enabled")
+        else:
+            logger.warning("Hugging Face integration not configured (set HF_ORG_TOKEN)")
+
         # Create the app
         app = create_app(config)
+
+        # Finish Hugging Face upgrades for seniors who accepted their
+        # invitation while the bot was not looking (never fatal)
+        try:
+            finished = finish_pending_seniors(get_storage(), create_hf_service(config))
+            if finished:
+                logger.info(f"Finished Hugging Face upgrades for: {', '.join(finished)}")
+        except Exception as e:
+            logger.error(f"Error finishing pending Hugging Face upgrades: {e}")
 
         # Process any missed workflow submissions from when bot was offline
         from slack_sdk import WebClient

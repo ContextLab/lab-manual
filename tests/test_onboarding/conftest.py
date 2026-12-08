@@ -6,6 +6,7 @@ IMPORTANT: These tests use REAL API calls. Ensure credentials are configured.
 Environment variables required for full test suite:
 - GITHUB_TOKEN: For GitHub API tests
 - ANTHROPIC_API_KEY: For Claude bio editing tests
+- HF_ORG_TOKEN: For Hugging Face organization tests (read-only calls)
 - GOOGLE_CREDENTIALS_FILE: For Calendar tests (optional)
 
 Tests will skip if required credentials are not available.
@@ -28,6 +29,15 @@ def github_token():
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
         pytest.skip("GITHUB_TOKEN not set - skipping GitHub API tests")
+    return token
+
+
+@pytest.fixture
+def hf_org_token():
+    """Get the Hugging Face organization token from environment."""
+    token = os.environ.get("HF_ORG_TOKEN")
+    if not token:
+        pytest.skip("HF_ORG_TOKEN not set - skipping Hugging Face organization tests")
     return token
 
 
@@ -88,6 +98,17 @@ def github_service(github_token):
     """Create a GitHubService instance for testing."""
     from cdl_bot.services.github_service import GitHubService
     return GitHubService(github_token, "ContextLab")
+
+
+@pytest.fixture
+def hf_service(hf_org_token):
+    """Create a HuggingFaceService instance for testing."""
+    from cdl_bot.services.huggingface_service import HuggingFaceService
+    return HuggingFaceService(
+        hf_org_token,
+        os.environ.get("HF_ORG_NAME", "contextlab"),
+        os.environ.get("HF_SHARED_GROUP", "lab-shared"),
+    )
 
 
 @pytest.fixture
