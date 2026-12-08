@@ -46,6 +46,25 @@ dependencies:
   # Lift the cap once deepdish is replaced or ships a numpy 2 fix.
   - numpy>=1.24,<2
   - scipy>=1.11
+
+  # pyarrow is capped below 26, and installed by conda rather than pip.
+  # Nothing here asks for it by name: `datasets` (in the pip section) requires
+  # it, so pip used to fetch the newest wheel. pyarrow 26.0.0 (2026-10-09)
+  # dropped numpy 1.x but does not say so in its package metadata, so pip
+  # installed it next to the capped numpy above and `import datasets` failed:
+  #     ImportError: pyarrow requires NumPy 2.0 or newer, found 1.26.4
+  # Lift this cap together with the numpy cap.
+  - pyarrow>=24,<26
+
+  # setuptools is capped below 82, the release that removed pkg_resources.
+  # hypertools 0.8.0 and quail 0.2.2 do `from pkg_resources import
+  # get_distribution` at import time, and timecorr and supereeg import
+  # hypertools, so without pkg_resources all four fail on `import` with
+  #     ModuleNotFoundError: No module named 'pkg_resources'
+  # hypertools 1.x no longer needs it but requires numpy>=2.1, which the numpy
+  # cap rules out. Lift this cap once quail stops importing pkg_resources and
+  # the numpy cap is gone.
+  - setuptools<82
   - pandas>=2.0
   - polars>=0.19
 
@@ -65,7 +84,11 @@ dependencies:
   # llvmlite itself; pynndescent comes along with it.
   - numba>=0.61
   - llvmlite>=0.44
-  - umap-learn>=0.5
+  # umap-learn is capped below 0.6: 0.6.0 requires numpy>=2.0. conda-forge's
+  # build does not enforce that, so conda installed 0.6.0 next to numpy 1.26
+  # and the pip stage then replaced it with the 0.5.12 wheel from PyPI.
+  # Lift this cap together with the numpy cap.
+  - umap-learn>=0.5,<0.6
 
   # PyTorch - will install appropriate version for platform (CPU/CUDA/MPS)
   #
@@ -130,6 +153,11 @@ dependencies:
     # package that genuinely needs numpy 2 now reports a conflict instead of
     # silently clobbering the pin.
     - numpy>=1.24,<2
+
+    # Repeat the pyarrow and setuptools caps for the same reason: pip must
+    # not replace the versions conda installed (see the notes above).
+    - pyarrow>=24,<26
+    - setuptools<82
 
     # Transformers and HuggingFace
     - transformers>=4.30
