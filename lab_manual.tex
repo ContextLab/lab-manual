@@ -1004,7 +1004,7 @@ The first thing you need to do is get set up on the following
 platforms, which enable you to interact with the lab,
 download and use our software packages, and accomplish
 administrative tasks: \marginnote{\texttt{TASK:} Create
-  (free) Google and GitHub accounts.  Also initiate a request to join our slack workspace via
+  (free) Google, GitHub, and Hugging Face accounts.  Also initiate a request to join our slack workspace via
   \href{https://dartmouth.enterprise.slack.com/workspace/T0W0TEQNA}{this
     link}.}
 \begin{enumerate}
@@ -1031,6 +1031,15 @@ administrative tasks: \marginnote{\texttt{TASK:} Create
   that contains a formal record of every contribution you make to your projects.  We use GitHub logs to assign credit for ideas, code or writing contributions,
   determine authorship order, and more.  It is therefore critical that you regularly check in (commit) your work via GitHub so that you receive appropriate credit for your
   ideas and maintain a continuous traceable log for your project.
+\item \href{https://huggingface.co}{\textbf{Hugging Face.}}  This is
+  where we store and share the models, datasets, and demos associated
+  with our projects, and where lab-owned Macs are backed up.  If you
+  don't have an account yet, you can
+  \href{https://huggingface.co/join}{create a free one here}.  You'll
+  be asked for your username during
+  \hyperref[sec:onboarding]{onboarding} (see the
+  \hyperref[sec:huggingface]{Hugging Face Academia Hub} section for
+  what you get access to through the lab).
 \item \href{https://1password.com/}{\textbf{1Password.}}
   \marginnote{\texttt{TASK:} If you are a senior lab member, request a
     1Password invite from \director.} This platform is used by PhD students and postdocs to manage lab funding, secure notes, and passwords (e.g.\ shared
@@ -1055,6 +1064,7 @@ your concerns to \director.
 \noindent The lab uses an automated onboarding system to help new members get set up quickly and consistently. To start the onboarding process, use the \href{https://slack.com/shortcuts/Ft07ESC6CP3J/b1531b6fe100db8522fbd05c6a49ef63}{``Join the lab!'' workflow} in Slack.  You can also access this workflow in the \texttt{\#general} channel through the Workflows menu (usually near the top left of the window).  When you initiate the workflow, you'll be asked to provide:
 \begin{itemize}
 \item Your GitHub username
+\item Your Hugging Face username
 \item Your email address (preferably Gmail or Dartmouth)
 \item Your preferred name for the lab website
 \item A short bio (3--4 sentences about yourself and your research interests)
@@ -1066,6 +1076,11 @@ your concerns to \director.
 Once you submit this information, \director~will review your submission and approve your onboarding. The system will then automatically:
 \begin{itemize}
 \item Send you an invitation to the \href{https://github.com/ContextLab}{ContextLab GitHub organization}
+\item Send you an invitation to the lab's
+  \href{https://huggingface.co/contextlab}{Hugging Face organization},
+  which arrives as an email from Hugging Face that you need to accept
+  (see the \hyperref[sec:huggingface]{Hugging Face Academia Hub}
+  section for what the invitation gives you)
 \item Grant you access to the lab's Google Calendars (Contextual Dynamics Lab, Out of lab, and CDL Resources)
 \item Add your profile to the \href{https://contextlab.github.io}{lab website} via a pull request
 \item Update the lab's internal records
@@ -1755,19 +1770,45 @@ questions, or concerns about your compensation, discuss them with
  access to our GPU servers (and send your NetID) so that we can set up your
  account.
 
- \subsection{Hugging Face Academia Hub}
- \marginnote{\texttt{NOTE:} To be added to the lab's Hugging Face
-   group, send your Hugging Face username to \director.}  The lab
- maintains a 100-seat subscription to the
+ \subsection{Hugging Face Academia Hub}\label{sec:huggingface}
+ \marginnote{\texttt{TASK:} Create a (free) Hugging Face account if
+   you don't have one, give your username when you go through
+   \hyperref[sec:onboarding]{onboarding}, and accept the emailed
+   invitation to the lab's Hugging Face organization.}  The lab has a
+ partnership with Hugging Face through the
  \href{https://huggingface.co/docs/hub/en/academia-hub}{Hugging Face
-   Academia Hub}.  Members of the lab's Hugging Face group get
- additional storage for private and public models and datasets,
- compute credits, and higher usage limits and priority access than are
- available through a free account.  If you don't have a Hugging Face
- account yet, you can \href{https://huggingface.co/join}{create one
-   here}.  Once you've been added to the group, you can use it to
- store and share the models, datasets, and demos associated with your
- lab projects.
+   Academia Hub}, a program for universities and research labs.  We
+ maintain a 100-seat subscription for the lab's organization
+ (\href{https://huggingface.co/contextlab}{\texttt{contextlab}}).
+ Each seat adds 1~TB of private storage and 1~TB of public storage for
+ models, datasets, and storage buckets, along with monthly compute
+ credits (usable for Inference Providers, Inference Endpoints,
+ upgraded Spaces hardware, and Jobs).  Members of the organization
+ also get higher-priority access to ZeroGPU Spaces and higher usage
+ limits than are available through a free account.
+
+ You don't need to pay for anything.  Create a
+ \href{https://huggingface.co/join}{free Hugging Face account} and
+ enter your username when the onboarding workflow asks for it.  Once
+ \director~approves your onboarding, the onboarding system sends you
+ an invitation to the lab's organization.  What the invitation gives
+ you depends on your role in the lab:
+ \begin{itemize}
+ \item \textbf{Senior lab members} (lab managers, graduate students,
+   and postdocs) are each allocated one seat.  You can create models,
+   datasets, and Spaces under the lab's organization, and those draw
+   on the lab's storage and compute credits.  You can also read from
+   and write to the lab's shared private storage.
+ \item \textbf{All other lab members} can read the lab's shared
+   private storage.  You aren't allocated storage or compute of your
+   own, so anything you create on Hugging Face goes under your
+   personal (free) account.
+ \end{itemize}
+ The lab's shared private storage is a single set of private
+ repositories and buckets that every lab member can see.  We don't set
+ up separate private spaces for individual lab members.  If your role
+ changes (or if you need a different level of access for a project),
+ let \director~know.
 
  Hugging Face resources shared by the lab group are to be used for
  lab-related projects and research, \textit{not} for personal use.
@@ -1789,24 +1830,27 @@ questions, or concerns about your compensation, discuss them with
 
  To set up the backup on a lab-owned Mac:
  \begin{enumerate}
- \item Make sure you have been added to the lab's Hugging Face group
-   (see the previous section).
- \item Ask \director~to create a resource group for you in the lab's
-   Hugging Face organization (\texttt{contextlab}).  A bucket placed
-   in a resource group can be opened only by the members of that
-   group.
+ \item Make sure you have accepted the invitation to the lab's
+   Hugging Face organization (see the
+   \hyperref[sec:huggingface]{previous section}).  Creating a bucket
+   requires write access to the lab's shared private storage, which
+   senior lab members have.  If you use a lab-owned Mac and you
+   aren't a senior lab member, ask \director~to set up the bucket
+   with you.
  \item Create a bucket at
    \href{https://huggingface.co/new-bucket}{huggingface.co/new-bucket}.
-   Choose \texttt{contextlab} as the owner, choose your resource group
-   under ``Access Control,'' and make the bucket private.  Use one
-   bucket per Mac.
+   Choose \texttt{contextlab} as the owner, choose the lab's shared
+   resource group under ``Access Control,'' and make the bucket
+   private.  Use one bucket per Mac.  Other lab members will be able
+   to see that the bucket exists, but the backup inside it is
+   encrypted (see the recovery key step below).
  \item Open Hugging Drive, click \textbf{+}, and enter the bucket as
    \texttt{contextlab/<bucket name>}.  The app asks for a pair of S3
    keys; the
    \href{https://github.com/ContextLab/hugging-drive\#add-a-drive}{Hugging
      Drive instructions} explain how to generate them from a Hugging
    Face access token.  The token must be allowed to read and write
-   your resource group.
+   the lab's shared resource group.
  \item Select the mounted drive and click \textbf{Set Up\ldots} in the
    Time Machine card.  Save the recovery key somewhere other than the
    Mac you are backing up.  The recovery key is the backup disk's
@@ -2452,6 +2496,10 @@ feel you need access to RAPPORT then let \director~know.
   \item I have created a GitHub account and have been added to the appropriate lab
     GitHub group(s).  If I am unfamiliar with Git, I have gone through
     the GitHub tutorials.
+  \item I have created a Hugging Face account, shared my username
+    during onboarding, and accepted the invitation to the lab's
+    Hugging Face organization (described in the
+    \hyperref[sec:huggingface]{Hugging Face Academia Hub} section).
   \item I have verified that my name appears in the
   \hyperref[sec:curr_members]{lab members} section of this manual.
   \item I have run the CDL setup script (described in the
