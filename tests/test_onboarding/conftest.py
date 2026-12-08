@@ -41,6 +41,17 @@ def hf_org_token():
     return token
 
 
+# Dartmouth Chat is down, so the tests that call it skip even with a key. They
+# are not deleted and not changed. CDL_RUN_DARTMOUTH_TESTS=1 runs them anyway,
+# which is how to find out that the service is back; to end the skip, set
+# DARTMOUTH_CHAT_SKIPPED to "". The text is the reason pytest prints.
+DARTMOUTH_CHAT_SKIPPED = (
+    "Dartmouth Chat is down until further notice (Jeremy, 2026-12-08); "
+    "set CDL_RUN_DARTMOUTH_TESTS=1 to run this test"
+)
+RUN_DARTMOUTH_ENV = "CDL_RUN_DARTMOUTH_TESTS"
+
+
 @pytest.fixture
 def anthropic_api_key():
     """The Dartmouth Chat API key, skipping the suite when it is absent.
@@ -50,6 +61,8 @@ def anthropic_api_key():
     Anthropic API." They now go to Dartmouth's own service, which the lab
     already pays for.
     """
+    if DARTMOUTH_CHAT_SKIPPED and not os.environ.get(RUN_DARTMOUTH_ENV, "").strip():
+        pytest.skip(DARTMOUTH_CHAT_SKIPPED)
     key = os.environ.get("DARTMOUTH_CHAT_API_KEY")
     if not key:
         pytest.skip(

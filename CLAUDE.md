@@ -21,6 +21,8 @@ pytest tests/test_onboarding/test_scheduling.py -v  # Scheduling only (no API ke
 ```
 Tests use real API calls (no mocks). Tests skip automatically when credentials are missing.
 
+Dartmouth Chat is down until further notice (2026-12-08), so the bio tests that call it skip even with a key: `DARTMOUTH_CHAT_SKIPPED` in `tests/test_onboarding/conftest.py` is the switch. `CDL_RUN_DARTMOUTH_TESTS=1 pytest tests/test_onboarding/test_bio_service.py -v` runs them anyway, which is how to check whether the service is back.
+
 **Run CDL Bot:**
 ```bash
 pip install -e .     # First time only
