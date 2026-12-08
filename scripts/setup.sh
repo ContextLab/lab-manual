@@ -321,6 +321,46 @@ install_cdlbib() {
     fi
 }
 
+install_hugging_drive() {
+    # Hugging Drive is a macOS app: it mounts a private Hugging Face bucket as a
+    # drive in Finder and can make it a Time Machine destination. Lab-owned Macs
+    # are backed up with it (see "Backing up lab-owned Macs" in the lab manual).
+    if [[ "$OS" != "macos" ]]; then
+        return
+    fi
+
+    log "Checking Hugging Drive installation..."
+
+    # Its installer quits a running copy, which stops a Time Machine backup that
+    # is in progress, so an installed copy is left alone. To update it, run the
+    # installer by hand (https://github.com/ContextLab/hugging-drive#install).
+    if [ -d "/Applications/Hugging Drive.app" ]; then
+        log_success "Hugging Drive already installed"
+        return
+    fi
+
+    local macos_major
+    macos_major="$(sw_vers -productVersion | cut -d. -f1)"
+    if [ "$macos_major" -lt 14 ]; then
+        log_warning "Hugging Drive needs macOS 14 or later (this Mac has $(sw_vers -productVersion)); skipping"
+        return
+    fi
+
+    # The app is built from source, which needs the Xcode command-line tools.
+    if ! xcode-select -p &> /dev/null || ! command_exists swift; then
+        log_warning "Hugging Drive needs the Xcode command-line tools. Run 'xcode-select --install', then run this script again."
+        return
+    fi
+
+    log "Installing Hugging Drive (you may be asked for your Mac password once)..."
+    if curl -fsSL https://raw.githubusercontent.com/ContextLab/hugging-drive/main/install.sh | bash \
+        && [ -d "/Applications/Hugging Drive.app" ]; then
+        log_success "Hugging Drive installed"
+    else
+        log_warning "Hugging Drive installation failed; see https://github.com/ContextLab/hugging-drive#install"
+    fi
+}
+
 # ============================================================================
 # Conda Installation
 # ============================================================================
@@ -493,6 +533,15 @@ verify_installation() {
         log_warning "cdlbib: Not found"
     fi
 
+    # Check Hugging Drive (macOS only)
+    if [[ "$OS" == "macos" ]]; then
+        if [ -d "/Applications/Hugging Drive.app" ]; then
+            log_success "Hugging Drive: Installed"
+        else
+            log_warning "Hugging Drive: Not found in /Applications"
+        fi
+    fi
+
     # Check Conda
     if command_exists conda; then
         log_success "Conda: $(conda --version)"
@@ -549,6 +598,10 @@ print_summary() {
     echo "  - LaTeX"
     echo "  - Dropbox"
     echo "  - cdlbib (shared lab bibliography)"
+    if [[ "$OS" == "macos" ]]; then
+        echo "  - Hugging Drive (backups; lab-owned Macs must also set up a backup,"
+        echo "    see \"Backing up lab-owned Macs\" in the lab manual)"
+    fi
     echo "  - Miniconda"
     echo "  - CDL conda environment"
     echo ""
@@ -603,6 +656,7 @@ main() {
     install_librsvg
     install_dropbox
     install_cdlbib
+    install_hugging_drive
 
     # Install Conda and set up environment
     install_conda

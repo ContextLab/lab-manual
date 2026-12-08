@@ -988,6 +988,7 @@ irm https://raw.githubusercontent.com/ContextLab/
 \begin{itemize}
 \item \textbf{Applications:} Slack, VS Code, \LaTeX~distribution, Git, Dropbox
 \item \textbf{Shared bibliography:} \texttt{cdlbib} (macOS and Linux only), which manages the lab's \hyperref[sec:bibliography]{shared bibliography}
+\item \textbf{Backups:} \href{https://github.com/ContextLab/hugging-drive}{Hugging Drive} (macOS only), which we use to \hyperref[sec:backups]{back up lab-owned Macs}
 \item \textbf{Python environment:} Miniconda with the \texttt{cdl} conda environment
 \item \textbf{Python packages:} NumPy, Pandas, PyTorch, Transformers, HyperTools,
   Quail, timecorr, supereeg, and other lab-standard packages
@@ -1657,6 +1658,62 @@ questions, or concerns about your compensation, discuss them with
  Hugging Face resources shared by the lab group are to be used for
  lab-related projects and research, \textit{not} for personal use.
 
+ \subsection{Backing up lab-owned Macs}\label{sec:backups}
+ \marginnote{\texttt{TASK:} If you use a lab-owned Mac, set up its
+   backup by following the steps in this section, and check that the
+   first backup finishes.  If you don't use a lab-owned Mac, there is
+   nothing to set up.}  Every lab-owned Mac must be backed up.  We use
+ \href{https://github.com/ContextLab/hugging-drive}{Hugging Drive}, an
+ app written in the lab, together with Time Machine (the backup
+ program built into macOS).  Hugging Drive mounts a private Hugging
+ Face storage bucket as a drive in Finder, and Time Machine backs up
+ to an encrypted disk stored in that bucket.  The
+ \hyperref[sec:dev-environment]{CDL setup script} installs Hugging
+ Drive on Macs running macOS 14 or later.  It builds the app from
+ source, so it needs the Xcode command-line tools (\texttt{xcode-select
+   --install}).
+
+ To set up the backup on a lab-owned Mac:
+ \begin{enumerate}
+ \item Make sure you have been added to the lab's Hugging Face group
+   (see the previous section).
+ \item Ask \director~to create a resource group for you in the lab's
+   Hugging Face organization (\texttt{contextlab}).  A bucket placed
+   in a resource group can be opened only by the members of that
+   group.
+ \item Create a bucket at
+   \href{https://huggingface.co/new-bucket}{huggingface.co/new-bucket}.
+   Choose \texttt{contextlab} as the owner, choose your resource group
+   under ``Access Control,'' and make the bucket private.  Use one
+   bucket per Mac.
+ \item Open Hugging Drive, click \textbf{+}, and enter the bucket as
+   \texttt{contextlab/<bucket name>}.  The app asks for a pair of S3
+   keys; the
+   \href{https://github.com/ContextLab/hugging-drive\#add-a-drive}{Hugging
+     Drive instructions} explain how to generate them from a Hugging
+   Face access token.  The token must be allowed to read and write
+   your resource group.
+ \item Select the mounted drive and click \textbf{Set Up\ldots} in the
+   Time Machine card.  Save the recovery key somewhere other than the
+   Mac you are backing up.  The recovery key is the backup disk's
+   password: if the Mac is lost and you don't have the key, the backup
+   can't be opened.
+ \item Give Hugging Drive Full Disk Access when the app asks, then
+   click \textbf{Add to Time Machine} and enter an administrator
+   password.
+ \item Turn on \textbf{Mount when I log in} for the drive, so that
+   backups continue after you restart.
+ \end{enumerate}
+
+ The first backup uploads everything on the Mac, so it can take a long
+ time.  Later backups upload only what has changed.  To check that
+ backups are running, open System Settings, go to General, and then
+ Time Machine: the date of the latest backup is shown next to the
+ drive.  The
+ \href{https://github.com/ContextLab/hugging-drive\#restore}{Hugging
+   Drive instructions} also explain how to restore files from a
+ backup.
+
  \subsection{Other research equipment}
  Many research projects require specialized research equipment (e.g.\
  for neuroimaging using fMRI, EEG, ECoG, etc.).  Some of the necessary
@@ -2287,6 +2344,10 @@ feel you need access to RAPPORT then let \director~know.
   \hyperref[sec:dev-environment]{Setting up your development environment}
   section) and verified that my development environment is correctly
   configured.
+  \item I have set up Hugging Drive backups on my lab-owned Mac
+    (described in the \hyperref[sec:backups]{Backing up lab-owned
+      Macs} section) and verified that the first backup finished, or
+    I do not have a lab-owned Mac.
   \item I have access to the following lab calendars:
     Contextual Dynamics Lab, Out of lab, CDL Resources, DHMC Meetings (if
     applicable), and PBS department events.
