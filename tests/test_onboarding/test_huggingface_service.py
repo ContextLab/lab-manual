@@ -295,6 +295,38 @@ class TestFinishPendingSeniorsStorage:
         # With nothing flagged the service is never used, so a bad token is harmless
         assert finish_pending_seniors(storage, HuggingFaceService("not-a-real-token")) == []
 
+    def test_flag_without_an_invited_username_upgrades_nobody(self, temp_dir):
+        """A resubmitted form can change huggingface_username. The upgrade must
+        never follow it: with no invited username on record the flag is cleared
+        and no account is touched (no API call is made, so a bad token is harmless)."""
+        storage = RequestStorage(temp_dir / "requests.json")
+        storage.save(_make_request(
+            huggingface_username="julien-c", hf_access="senior",
+            hf_senior_pending=True, hf_pending_username="",
+        ))
+
+        assert finish_pending_seniors(storage, HuggingFaceService("not-a-real-token")) == []
+
+        reloaded = RequestStorage(temp_dir / "requests.json").get("U12345678")
+        assert reloaded.hf_senior_pending is False
+        assert reloaded.huggingface_username == "julien-c"
+
+    def test_upgrade_targets_the_invited_username_not_the_submitted_one(self, temp_dir):
+        """The invited name does not exist, the submitted one does. A real call
+        with a token that cannot list members fails either way, and the record
+        keeps the invited name as the only upgrade target."""
+        storage = RequestStorage(temp_dir / "requests.json")
+        storage.save(_make_request(
+            huggingface_username="julien-c", hf_access="senior",
+            hf_senior_pending=True, hf_pending_username=NONEXISTENT_USER,
+        ))
+
+        assert finish_pending_seniors(storage, HuggingFaceService("not-a-real-token")) == []
+
+        reloaded = RequestStorage(temp_dir / "requests.json").get("U12345678")
+        assert reloaded.hf_senior_pending is True
+        assert reloaded.hf_pending_username == NONEXISTENT_USER
+
 
 class TestWorkflowMessageParsing:
     """The DM parser's Hugging Face line (also used by the startup replay)."""

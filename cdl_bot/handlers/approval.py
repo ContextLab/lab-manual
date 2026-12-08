@@ -651,19 +651,33 @@ def finish_pending_seniors(
         return finished
 
     for request in pending:
+        # Only the username the approved invitation went to is ever upgraded.
+        # huggingface_username can be changed by a resubmitted form, and an
+        # upgrade must not follow it to an account nobody approved.
+        username = request.hf_pending_username
+        if not username:
+            logger.warning(
+                f"Request for {request.slack_user_id} is flagged for a Hugging Face upgrade "
+                "but records no invited username; clearing the flag without upgrading anyone"
+            )
+            request.hf_senior_pending = False
+            try:
+                storage.save(request)
+            except Exception as e:
+                logger.error(f"Error clearing a stale Hugging Face upgrade flag: {e}")
+            continue
         try:
-            success, error = hf_service.finish_senior(request.huggingface_username)
+            success, error = hf_service.finish_senior(username)
             if success:
                 request.hf_senior_pending = False
+                request.hf_pending_username = ""
                 storage.save(request)
-                finished.append(request.name or request.huggingface_username)
-                logger.info(f"Finished Hugging Face upgrade for {request.huggingface_username}")
+                finished.append(request.name or username)
+                logger.info(f"Finished Hugging Face upgrade for {username}")
             else:
-                logger.info(
-                    f"Hugging Face upgrade for {request.huggingface_username} still pending: {error}"
-                )
+                logger.info(f"Hugging Face upgrade for {username} still pending: {error}")
         except Exception as e:
-            logger.error(f"Error finishing Hugging Face upgrade for {request.huggingface_username}: {e}")
+            logger.error(f"Error finishing Hugging Face upgrade for {username}: {e}")
 
     return finished
 
@@ -701,6 +715,7 @@ def _run_huggingface_step(
     if state in ("invited", "already_invited"):
         request.hf_invitation_sent = True
         request.hf_senior_pending = level == "senior"
+        request.hf_pending_username = username if level == "senior" else ""
         if state == "invited":
             line = f":white_check_mark: Hugging Face email invitation sent to `{username}` ({level})"
         else:
@@ -712,6 +727,7 @@ def _run_huggingface_step(
             line += ". The bot will finish the upgrade to contributor after they accept"
     else:
         request.hf_senior_pending = False
+        request.hf_pending_username = ""
         line = f":white_check_mark: Hugging Face: `{username}` is already in {org_name}, set to {level}"
         if message:
             line += f" ({message})"

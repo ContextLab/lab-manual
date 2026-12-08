@@ -50,6 +50,9 @@ class OnboardingRequest:
     hf_access: str = ""  # "senior", "member", "skip", or "" (not chosen yet)
     hf_invitation_sent: bool = False
     hf_senior_pending: bool = False  # Senior invited as a non-member; still needs finish_senior
+    # The username the approved invitation went to. The delayed upgrade uses
+    # only this, never huggingface_username, which a resubmitted form can change.
+    hf_pending_username: str = ""
 
     # Google Calendar
     calendar_permissions: dict = field(default_factory=dict)
@@ -105,6 +108,7 @@ class OnboardingRequest:
             "hf_access": self.hf_access,
             "hf_invitation_sent": self.hf_invitation_sent,
             "hf_senior_pending": self.hf_senior_pending,
+            "hf_pending_username": self.hf_pending_username,
             "calendar_permissions": self.calendar_permissions,
             "calendar_invites_sent": self.calendar_invites_sent,
             "role": self.role,
@@ -141,6 +145,7 @@ class OnboardingRequest:
             hf_access=data.get("hf_access", ""),
             hf_invitation_sent=data.get("hf_invitation_sent", False),
             hf_senior_pending=data.get("hf_senior_pending", False),
+            hf_pending_username=data.get("hf_pending_username", ""),
             calendar_permissions=data.get("calendar_permissions", {}),
             calendar_invites_sent=data.get("calendar_invites_sent", False),
             role=data.get("role", ""),

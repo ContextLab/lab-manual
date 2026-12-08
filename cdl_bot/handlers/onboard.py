@@ -351,6 +351,11 @@ def register_onboard_handlers(app: App, config: Config):
         # Update the request
         request.github_username = github_username
         request.huggingface_username = huggingface_username
+        # A resubmitted form needs a fresh approval. Drop any Hugging Face
+        # access chosen for, or upgrade still owed to, the earlier submission.
+        request.hf_access = ""
+        request.hf_senior_pending = False
+        request.hf_pending_username = ""
         request.bio_raw = bio_raw
         request.website_url = website_url
         request.role = role

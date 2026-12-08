@@ -381,3 +381,39 @@ class TestHuggingFaceFields:
 
         request.hf_access = "senior"
         assert "*Hugging Face:* testuser-hf (senior)" in request.get_summary()
+
+
+class TestHuggingFacePendingUsername:
+    """The delayed senior upgrade is pinned to the username that was invited."""
+
+    def test_defaults_to_empty(self):
+        request = OnboardingRequest(slack_user_id="U1", slack_channel_id="D1")
+        assert request.hf_pending_username == ""
+
+    def test_round_trips(self):
+        request = OnboardingRequest(
+            slack_user_id="U1",
+            slack_channel_id="D1",
+            huggingface_username="approved-name",
+            hf_access="senior",
+            hf_senior_pending=True,
+            hf_pending_username="approved-name",
+        )
+        restored = OnboardingRequest.from_dict(request.to_dict())
+        assert restored.hf_pending_username == "approved-name"
+
+    def test_old_records_load_without_it(self):
+        data = OnboardingRequest(slack_user_id="U1", slack_channel_id="D1").to_dict()
+        del data["hf_pending_username"]
+        assert OnboardingRequest.from_dict(data).hf_pending_username == ""
+
+    def test_changing_the_submitted_username_leaves_the_invited_one(self):
+        request = OnboardingRequest(
+            slack_user_id="U1",
+            slack_channel_id="D1",
+            huggingface_username="approved-name",
+            hf_senior_pending=True,
+            hf_pending_username="approved-name",
+        )
+        request.huggingface_username = "someone-else"
+        assert request.hf_pending_username == "approved-name"
