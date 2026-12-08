@@ -1798,7 +1798,9 @@ questions, or concerns about your compensation, discuss them with
    and postdocs) are each allocated one seat.  You can create models,
    datasets, and Spaces under the lab's organization, and those draw
    on the lab's storage and compute credits.  You can also read from
-   and write to the lab's shared private storage.
+   and write to the lab's shared private storage, and you have access
+   to a second private group that holds the
+   \hyperref[sec:backups]{backups of lab-owned Macs}.
  \item \textbf{All other lab members} can read the lab's shared
    private storage.  You aren't allocated storage or compute of your
    own, so anything you create on Hugging Face goes under your
@@ -1832,25 +1834,24 @@ questions, or concerns about your compensation, discuss them with
  \begin{enumerate}
  \item Make sure you have accepted the invitation to the lab's
    Hugging Face organization (see the
-   \hyperref[sec:huggingface]{previous section}).  Creating a bucket
-   requires write access to the lab's shared private storage, which
-   senior lab members have.  If you use a lab-owned Mac and you
-   aren't a senior lab member, ask \director~to set up the bucket
-   with you.
+   \hyperref[sec:huggingface]{previous section}).  Backups are kept
+   in a private resource group that only senior lab members belong
+   to.  If you use a lab-owned Mac and you aren't a senior lab
+   member, ask \director~to set up the bucket with you.
  \item Create a bucket at
    \href{https://huggingface.co/new-bucket}{huggingface.co/new-bucket}.
-   Choose \texttt{contextlab} as the owner, choose the lab's shared
+   Choose \texttt{contextlab} as the owner, choose the lab's backups
    resource group under ``Access Control,'' and make the bucket
-   private.  Use one bucket per Mac.  Other lab members will be able
-   to see that the bucket exists, but the backup inside it is
-   encrypted (see the recovery key step below).
+   private.  Use one bucket per Mac.  The other senior lab members
+   will be able to see that the bucket exists, but the backup inside
+   it is encrypted (see the recovery key step below).
  \item Open Hugging Drive, click \textbf{+}, and enter the bucket as
    \texttt{contextlab/<bucket name>}.  The app asks for a pair of S3
    keys; the
    \href{https://github.com/ContextLab/hugging-drive\#add-a-drive}{Hugging
      Drive instructions} explain how to generate them from a Hugging
    Face access token.  The token must be allowed to read and write
-   the lab's shared resource group.
+   the lab's backups resource group.
  \item Select the mounted drive and click \textbf{Set Up\ldots} in the
    Time Machine card.  Save the recovery key somewhere other than the
    Mac you are backing up.  The recovery key is the backup disk's
