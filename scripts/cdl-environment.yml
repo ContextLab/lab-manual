@@ -37,34 +37,13 @@ dependencies:
 
   # Core scientific computing
   #
-  # numpy is capped below 2. deepdish 0.3.7 -- its last release, from 2020 --
-  # uses np.ComplexWarning, which numpy 2.0 removed. deepdish is imported at
-  # import time by BOTH supereeg and quail, so with numpy 2.x installed those
-  # two fail on `import` and take deepdish with them. Verified in CI on
-  # numpy 2.4.6: 3 of 4 environment-test failures were this one cause,
-  # "AttributeError: module 'numpy' has no attribute 'ComplexWarning'".
-  # Lift the cap once deepdish is replaced or ships a numpy 2 fix.
-  - numpy>=1.24,<2
+  # numpy 2.1 is the floor because hypertools 1.x requires it. Until December
+  # 2026 numpy (and pyarrow, setuptools, umap-learn and nilearn) had to be
+  # capped because quail 0.2.2 and supereeg 0.2.2 depended on deepdish,
+  # pkg_resources and nilearn.input_data; quail 0.3.0 and supereeg 0.3.0
+  # dropped all three (see issue #194).
+  - numpy>=2.1
   - scipy>=1.11
-
-  # pyarrow is capped below 26, and installed by conda rather than pip.
-  # Nothing here asks for it by name: `datasets` (in the pip section) requires
-  # it, so pip used to fetch the newest wheel. pyarrow 26.0.0 (2026-10-09)
-  # dropped numpy 1.x but does not say so in its package metadata, so pip
-  # installed it next to the capped numpy above and `import datasets` failed:
-  #     ImportError: pyarrow requires NumPy 2.0 or newer, found 1.26.4
-  # Lift this cap together with the numpy cap.
-  - pyarrow>=24,<26
-
-  # setuptools is capped below 82, the release that removed pkg_resources.
-  # hypertools 0.8.0 and quail 0.2.2 do `from pkg_resources import
-  # get_distribution` at import time, and timecorr and supereeg import
-  # hypertools, so without pkg_resources all four fail on `import` with
-  #     ModuleNotFoundError: No module named 'pkg_resources'
-  # hypertools 1.x no longer needs it but requires numpy>=2.1, which the numpy
-  # cap rules out. Lift this cap once quail stops importing pkg_resources and
-  # the numpy cap is gone.
-  - setuptools<82
   - pandas>=2.0
   - polars>=0.19
 
@@ -84,11 +63,7 @@ dependencies:
   # llvmlite itself; pynndescent comes along with it.
   - numba>=0.61
   - llvmlite>=0.44
-  # umap-learn is capped below 0.6: 0.6.0 requires numpy>=2.0. conda-forge's
-  # build does not enforce that, so conda installed 0.6.0 next to numpy 1.26
-  # and the pip stage then replaced it with the 0.5.12 wheel from PyPI.
-  # Lift this cap together with the numpy cap.
-  - umap-learn>=0.5,<0.6
+  - umap-learn>=0.5
 
   # PyTorch - will install appropriate version for platform (CPU/CUDA/MPS)
   #
@@ -122,6 +97,10 @@ dependencies:
   - tqdm
   - joblib
   - h5py
+  # hdf5plugin is required by supereeg (and by quail's `legacy` extra, which
+  # reads eggs saved by quail 0.2.x). It ships compiled HDF5 filters, so it
+  # comes from conda-forge rather than pip (see the maintenance note above).
+  - hdf5plugin>=4.0
   - pyyaml
 
   # Development tools
@@ -129,36 +108,14 @@ dependencies:
   - pytest-cov
 
   # Neuroimaging (lightweight dependencies)
-  #
-  # nilearn is capped below 0.14. supereeg does
-  #     from nilearn.input_data import NiftiMasker
-  # at import time, and 0.14.0 finally deleted the long-deprecated
-  # nilearn.input_data shim (checked against the published wheels: present up
-  # to and including 0.13.0, gone in 0.14.0). With nilearn 0.14 installed,
-  # `import supereeg` fails outright with ModuleNotFoundError.
-  # Lift the cap once supereeg imports from nilearn.maskers instead.
   - nibabel
-  - nilearn<0.14
+  - nilearn>=0.10.1
 
   # pip-installed packages
   # (pure-Python or not available on conda-forge -- see the maintenance note
   # at the top of this file before adding anything that compiles)
   - pip
   - pip:
-    # Repeat the numpy cap here. A version pinned under `dependencies:`
-    # constrains only conda's solver: conda installed numpy 1.26.4 and then
-    # this pip stage replaced it with 2.4.6, which brought back the exact
-    # deepdish/quail/supereeg breakage the cap exists to prevent. Listing it
-    # among the pip requirements makes pip resolve against it too, so a
-    # package that genuinely needs numpy 2 now reports a conflict instead of
-    # silently clobbering the pin.
-    - numpy>=1.24,<2
-
-    # Repeat the pyarrow and setuptools caps for the same reason: pip must
-    # not replace the versions conda installed (see the notes above).
-    - pyarrow>=24,<26
-    - setuptools<82
-
     # Transformers and HuggingFace
     - transformers>=4.30
     - diffusers>=0.21
@@ -167,13 +124,12 @@ dependencies:
     - accelerate>=0.24
 
     # CDL packages
-    - hypertools>=0.8
-    - quail>=0.2
-    - timecorr>=0.1
-    - supereeg>=0.2
-
-    # Data storage
-    - deepdish>=0.3
+    # quail and supereeg 0.3.0 are on PyPI but not yet on conda-forge.
+    # quail[legacy] adds what is needed to load eggs saved by quail 0.2.x.
+    - hypertools>=1.2
+    - quail[legacy]>=0.3.0
+    - timecorr>=0.4
+    - supereeg>=0.3.0
 
     # PPCA for hypertools
     - ppca>=0.0.4
