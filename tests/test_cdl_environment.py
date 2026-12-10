@@ -408,10 +408,24 @@ class TestUtilities:
         assert h5py.__version__ is not None
         print(f"h5py version: {h5py.__version__}")
 
-    def test_deepdish_import(self):
-        """Test that deepdish can be imported."""
-        import deepdish as dd
-        assert dd is not None
+    def test_hdf5plugin_compressed_roundtrip(self, tmp_path):
+        """Write and read back an HDF5 dataset compressed with an hdf5plugin filter.
+
+        deepdish used to provide HDF5 storage here; quail 0.3 and supereeg 0.3
+        replaced it with h5py plus hdf5plugin (supereeg's .bo/.mo/.lo files and
+        quail's legacy 0.2.x eggs are read this way).
+        """
+        import h5py
+        import hdf5plugin
+        import numpy as np
+
+        data = np.arange(10_000, dtype=np.float64).reshape(100, 100)
+        path = tmp_path / "roundtrip.h5"
+        with h5py.File(path, "w") as f:
+            f.create_dataset("x", data=data, **hdf5plugin.Blosc(cname="zstd"))
+        with h5py.File(path, "r") as f:
+            np.testing.assert_array_equal(f["x"][()], data)
+        print(f"hdf5plugin version: {hdf5plugin.version}")
 
 
 class TestEnvironmentInfo:
