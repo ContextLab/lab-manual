@@ -23,6 +23,19 @@ That one script is all you need, the first time and every time after. It:
 
 It works from any directory, e.g. `~/contextlab.github.io/lab-manual/start-cdl-bot.sh`.
 
+### Start automatically at login (macOS)
+
+```bash
+./start-cdl-bot.sh --enable-autostart    # also (re)starts the bot now
+./start-cdl-bot.sh --disable-autostart   # a running bot keeps running
+```
+
+This installs a LaunchAgent (`~/Library/LaunchAgents/com.contextlab.cdl-bot.plist`)
+that runs `start-cdl-bot.sh` once at each login, after waiting (up to 5 minutes)
+for the network to reach Slack. Its output goes to
+`~/Library/Logs/cdl-bot-autostart.log`. If you move the repository, run
+`--enable-autostart` again so the agent points at the new location.
+
 For finer control, the `cdl-bot` CLI (in `venv/`; `source venv/bin/activate`
 first) manages the bot process:
 

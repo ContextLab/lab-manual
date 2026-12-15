@@ -25,6 +25,7 @@ Tests use real API calls (no mocks). Tests skip automatically when credentials a
 **Run CDL Bot:**
 ```bash
 ./start-cdl-bot.sh   # One command: venv + install if needed, check .env, restart, check Slack auth
+./start-cdl-bot.sh --enable-autostart   # macOS LaunchAgent: start at every login (--disable-autostart to undo)
 cdl-bot start        # Start (no-op if already running, so it keeps old code; restart after changes)
 cdl-bot stop         # Stop (idempotent)
 cdl-bot restart      # Stop + start

@@ -34,7 +34,7 @@ This repository also holds CDL Bot (`cdl_bot/`), the lab's Slack bot for onboard
 ```bash
 ./start-cdl-bot.sh
 ```
-See [`cdl_bot/README.md`](cdl_bot/README.md) for credentials and details.
+To have it start automatically whenever you log in (macOS), run `./start-cdl-bot.sh --enable-autostart` once. See [`cdl_bot/README.md`](cdl_bot/README.md) for credentials and details.
 
 # Why are we sharing this repository with the public?
 Our lab manual is, in one sense, intended to provide information that is specific to the CDL.  So it's possible it'll be useful only to CDL lab members.  However, we hope that others might find some aspects of the manual useful.  For example, perhaps you like the look of the [LaTeX template](https://ctan.org/pkg/tufte-latex?lang=en) we used.  Or perhaps you like some of the contents and want to incorporate something like it into your own operating manual.  Or maybe you *don't* like something, and you want to use our manual as a counterexample!  Whatever you'd like to do with the contents, we offer this repository freely and in the spirit of openness and collaboration.  By the same token, we make no claims as to the accuracy of the documentation or code herein, so we invite you to proceed at your own risk.

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Start (or restart) CDL Bot — the one command to run.
 #
-# Usage: ./start-cdl-bot.sh        (from any directory)
+# Usage: ./start-cdl-bot.sh                      (from any directory)
+#        ./start-cdl-bot.sh --enable-autostart     start the bot at every login
+#        ./start-cdl-bot.sh --disable-autostart    stop starting it at login
 #
 # Safe to run any time. It creates the virtual environment and installs the
 # bot on first run (and reinstalls when pyproject.toml changes), checks the
@@ -40,6 +42,74 @@ print_slack_setup() {
     echo "  9. Copy tokens to cdl_bot/.env"
     echo ""
 }
+
+# ── Start at login (macOS LaunchAgent) ──────────────────────────────────────
+# The agent runs this script once at login with --wait-for-network. The bot
+# detaches into its own process group, so it keeps running after the agent's
+# run of this script exits (AbandonProcessGroup keeps launchd from cleaning
+# it up anyway).
+AGENT_LABEL="com.contextlab.cdl-bot"
+AGENT_PLIST="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+AGENT_LOG="$HOME/Library/Logs/cdl-bot-autostart.log"
+
+case "${1:-}" in
+    --enable-autostart)
+        mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+        cat > "$AGENT_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$AGENT_LABEL</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>$SCRIPT_DIR/start-cdl-bot.sh</string>
+        <string>--wait-for-network</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>AbandonProcessGroup</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$AGENT_LOG</string>
+    <key>StandardErrorPath</key>
+    <string>$AGENT_LOG</string>
+</dict>
+</plist>
+PLIST
+        plutil -lint -s "$AGENT_PLIST"
+        launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
+        # Loading the agent also runs it once now (RunAtLoad), which restarts the bot.
+        launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST"
+        echo -e "${GREEN}CDL Bot will now start automatically at login.${NC}"
+        echo "  It is (re)starting now too. Its output goes to: $AGENT_LOG"
+        echo "  To turn this off: $SCRIPT_DIR/start-cdl-bot.sh --disable-autostart"
+        exit 0
+        ;;
+    --disable-autostart)
+        launchctl bootout "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
+        rm -f "$AGENT_PLIST"
+        echo "CDL Bot will no longer start at login (a running bot keeps running)."
+        exit 0
+        ;;
+    --wait-for-network)
+        # At login the network may not be up yet; the Slack check below would
+        # fail and stop the bot. Wait up to 5 minutes for Slack to answer.
+        echo "[$(date)] Login start: waiting for network..."
+        for _ in $(seq 1 60); do
+            curl -s -o /dev/null --max-time 5 https://slack.com/api/api.test && break
+            sleep 5
+        done
+        ;;
+    "") ;;
+    *)
+        echo "Unknown option: $1"
+        echo "Usage: $0 [--enable-autostart | --disable-autostart]"
+        exit 2
+        ;;
+esac
 
 # ── 1. Python virtual environment ────────────────────────────────────────────
 step "Checking Python virtual environment..."
