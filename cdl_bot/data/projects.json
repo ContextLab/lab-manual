@@ -39,7 +39,7 @@
     "active": true
   },
   "Brain Dynamics": {
-    "description": "Brain dynamics",
+    "description": "Brain network dynamics (covers several projects)",
     "channels": [
       "#directedforgetting",
       "#timecorr",
