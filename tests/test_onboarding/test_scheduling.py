@@ -20,7 +20,7 @@ from cdl_bot.models.scheduling_session import (
 from cdl_bot.scheduling_storage import SchedulingStorage
 from cdl_bot.handlers.schedule import (
     _derive_term, _parse_projects, _fuzzy_match_names, _format_config_summary,
-    _filter_active_groups,
+    _filter_active_groups, _build_config_loading_modal, _build_config_modal,
 )
 from cdl_bot.services.scheduling_service import (
     find_best_meeting_times, format_schedule_for_slack, format_announcement,
@@ -331,6 +331,29 @@ class TestTermDerivation:
         date.fromisoformat(start)
         date.fromisoformat(end)
         assert start < end
+
+
+class TestConfigModals:
+    """The /cdl-schedule modal is opened as a placeholder, then filled in.
+
+    Slack's trigger_id expires 3 seconds after the slash command, and the
+    term lookup takes longer than that, so the handler must open the
+    placeholder first and replace it with the real form via views_update.
+    """
+
+    def test_loading_modal_is_valid_without_inputs(self):
+        view = _build_config_loading_modal()
+        assert view["type"] == "modal"
+        assert len(view["title"]["text"]) <= 24  # Slack's title limit
+        # Slack rejects a submit button on a modal with no input blocks.
+        assert all(b["type"] != "input" for b in view["blocks"])
+        assert "submit" not in view
+
+    def test_loading_modal_does_not_take_the_form_callback(self):
+        # Only the real form may submit to scheduling_config_form.
+        form = _build_config_modal("Winter 2027", "2027-01-05", "2027-03-09", "")
+        assert form["callback_id"] == "scheduling_config_form"
+        assert _build_config_loading_modal()["callback_id"] != form["callback_id"]
 
 
 class TestParseProjects:

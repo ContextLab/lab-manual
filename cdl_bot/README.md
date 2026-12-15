@@ -4,21 +4,27 @@ Slack bot for the Contextual Dynamics Laboratory. Automates onboarding, offboard
 
 ## Quick Start
 
+From the repository root (the folder above `cdl_bot/`):
+
 ```bash
-# First time: create venv and install
-python -m venv venv
-source venv/bin/activate
-pip install -e .
-
-# Configure credentials
-cp cdl_bot/.env.example cdl_bot/.env
-nano cdl_bot/.env
-
-# Start the bot
-cdl-bot start
+./start-cdl-bot.sh
 ```
 
-The `cdl-bot` CLI manages the bot process:
+That one script is all you need, the first time and every time after. It:
+
+1. creates the `venv/` virtual environment and installs the bot, if needed
+   (and reinstalls when `pyproject.toml` changes);
+2. checks `cdl_bot/.env` for the required credentials. On first run it copies
+   `cdl_bot/.env.example` to `cdl_bot/.env` and stops so you can fill it in
+   (see [Credentials](#credentials-env)), then you run it again;
+3. restarts the bot, so it always runs the current code (run it again after
+   pulling changes);
+4. checks that the bot can sign in to Slack, and stops it if it can't.
+
+It works from any directory, e.g. `~/contextlab.github.io/lab-manual/start-cdl-bot.sh`.
+
+For finer control, the `cdl-bot` CLI (in `venv/`; `source venv/bin/activate`
+first) manages the bot process:
 
 ```bash
 cdl-bot start    # Start (no-op if already running)
@@ -97,6 +103,7 @@ Optional:
 ## Testing
 
 ```bash
+pip install -e '.[test]'                 # First time: installs pytest
 pytest tests/test_onboarding/ -v          # All tests
 pytest tests/test_onboarding/test_scheduling.py -v  # Scheduling only (no API keys needed)
 ```

@@ -16,6 +16,7 @@ Runs `pdflatex` 6x (for cross-references/index) and cleans up intermediate files
 
 **Run bot tests:**
 ```bash
+pip install -e '.[test]'                 # First time: installs pytest
 pytest tests/test_onboarding/ -v   # All tests
 pytest tests/test_onboarding/test_scheduling.py -v  # Scheduling only (no API keys needed)
 ```
@@ -23,8 +24,8 @@ Tests use real API calls (no mocks). Tests skip automatically when credentials a
 
 **Run CDL Bot:**
 ```bash
-pip install -e .     # First time only
-cdl-bot start        # Start (idempotent)
+./start-cdl-bot.sh   # One command: venv + install if needed, check .env, restart, check Slack auth
+cdl-bot start        # Start (no-op if already running, so it keeps old code; restart after changes)
 cdl-bot stop         # Stop (idempotent)
 cdl-bot restart      # Stop + start
 cdl-bot status       # Show running state

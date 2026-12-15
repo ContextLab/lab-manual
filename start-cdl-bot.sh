@@ -1,6 +1,12 @@
 #!/bin/bash
-# CDL Bot Setup — idempotent installer
-# Usage: ./setup-cdl-bot.sh
+# Start (or restart) CDL Bot — the one command to run.
+#
+# Usage: ./start-cdl-bot.sh        (from any directory)
+#
+# Safe to run any time. It creates the virtual environment and installs the
+# bot on first run (and reinstalls when pyproject.toml changes), checks the
+# credentials in cdl_bot/.env, restarts the bot so it runs the current code,
+# and confirms that the bot can sign in to Slack.
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -46,8 +52,15 @@ fi
 source "$VENV/bin/activate"
 
 # ── 2. Install package ──────────────────────────────────────────────────────
-step "Installing cdl-bot package..."
-pip install -e . --quiet 2>&1 | grep -v "already satisfied" || true
+# Reinstall only on first run or when the package metadata changed: the
+# install is editable, so code changes are picked up by the restart below.
+STAMP="$VENV/.cdl-bot-installed"
+step "Checking cdl-bot package..."
+if [ ! -f "$STAMP" ] || [ pyproject.toml -nt "$STAMP" ] || ! command -v cdl-bot &>/dev/null; then
+    echo "  Installing (first run or pyproject.toml changed)..."
+    pip install -e . --quiet
+    touch "$STAMP"
+fi
 echo "  cdl-bot CLI installed."
 
 # Verify CLI is available
@@ -94,53 +107,49 @@ if [ -n "$MISSING" ]; then
 fi
 echo "  Credentials configured."
 
-# ── 4. Test run ─────────────────────────────────────────────────────────────
-step "Testing bot connection..."
-cdl-bot stop 2>/dev/null || true
+# ── 4. (Re)start the bot ──────────────────────────────────────────────────
+# Restart rather than start: `cdl-bot start` does nothing when the bot is
+# already running, which would leave old code running after an update.
+step "Restarting bot..."
+cdl-bot stop
 cdl-bot start
 
-sleep 3
+if ! cdl-bot status | grep -q "running"; then
+    fail "Bot failed to start. Last lines of the log:"
+    tail -n 20 "$SCRIPT_DIR/.cdl-bot.log" 2>/dev/null || true
+    echo ""
+    print_slack_setup
+    exit 1
+fi
+echo "  Bot process is running."
 
-if cdl-bot status | grep -q "running"; then
-    echo "  Bot process is running."
-
-    # Test Slack authentication
-    set -a && source "$ENV_FILE" && set +a
-    PING_RESULT=$(python3 -c "
+# ── 5. Check that the bot can sign in to Slack ──────────────────────────────
+step "Checking Slack connection..."
+# Pass the token through the environment, not the command line or source text.
+PING_RESULT=$(SLACK_BOT_TOKEN="$(grep '^SLACK_BOT_TOKEN=' "$ENV_FILE" | cut -d= -f2- | tr -d "'\"")" \
+    python3 -c "
+import os
 from slack_sdk import WebClient
-client = WebClient(token='${SLACK_BOT_TOKEN}')
 try:
-    result = client.auth_test()
+    result = WebClient(token=os.environ['SLACK_BOT_TOKEN']).auth_test()
     print('OK:' + result.get('user', 'unknown'))
 except Exception as e:
     print('FAIL:' + str(e))
 " 2>&1)
 
-    if echo "$PING_RESULT" | grep -q "^OK:"; then
-        BOT_USER="${PING_RESULT#OK:}"
-        echo -e "  ${GREEN}Slack auth OK (bot user: ${BOT_USER})${NC}"
-        echo ""
-        echo -e "${GREEN}Setup complete!${NC}"
-        echo ""
-        echo "  Commands:"
-        echo "    cdl-bot start    # Start bot (idempotent)"
-        echo "    cdl-bot stop     # Stop bot"
-        echo "    cdl-bot restart  # Restart"
-        echo "    cdl-bot status   # Check status"
-        echo "    cdl-bot logs     # Tail logs"
-        echo ""
-        echo "  Only the lab director (SLACK_ADMIN_USER_ID) can run /cdl-* commands."
-        echo "  The bot must be running for slash commands to respond."
-    else
-        cdl-bot stop 2>/dev/null || true
-        fail "Bot started but Slack authentication failed."
-        echo "  $PING_RESULT"
-        echo ""
-        print_slack_setup
-        exit 1
-    fi
+if echo "$PING_RESULT" | grep -q "^OK:"; then
+    echo -e "  ${GREEN}Slack auth OK (bot user: ${PING_RESULT#OK:})${NC}"
+    echo ""
+    echo -e "${GREEN}CDL Bot is running.${NC} Rerun ./start-cdl-bot.sh any time to restart it."
+    echo ""
+    echo "  Other commands (after: source venv/bin/activate):"
+    echo "    cdl-bot status   # Is it running?"
+    echo "    cdl-bot logs     # Follow the log"
+    echo "    cdl-bot stop     # Stop it"
 else
-    fail "Bot failed to start. Check logs: cdl-bot logs"
+    cdl-bot stop || true
+    fail "Bot started but Slack authentication failed, so it was stopped."
+    echo "  $PING_RESULT"
     echo ""
     print_slack_setup
     exit 1

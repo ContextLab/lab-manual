@@ -26,6 +26,9 @@ dependencies = [
     "beautifulsoup4>=4.12.0",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
 [project.scripts]
 cdl-bot = "cdl_bot.cli:main"
 

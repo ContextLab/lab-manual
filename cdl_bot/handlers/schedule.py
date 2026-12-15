@@ -255,17 +255,37 @@ def register_schedule_handlers(app: App, config: Config):
             )
             return
 
-        term, term_start, term_end = _derive_term()
-        projects_text = _get_previous_projects_text()
-
+        # A trigger_id expires 3 seconds after the slash command, and looking
+        # up the term dates scrapes several registrar pages (6+ seconds), so
+        # open a placeholder modal right away and fill it in afterwards with
+        # views_update, which is keyed by view ID and has no time limit.
         try:
-            client.views_open(
+            opened = client.views_open(
                 trigger_id=command["trigger_id"],
-                view=_build_config_modal(term, term_start, term_end, projects_text),
+                view=_build_config_loading_modal(),
             )
         except SlackApiError as e:
             logger.error(f"Error opening schedule config modal: {e}")
             respond(f"Error opening configuration: {e}")
+            return
+
+        term, term_start, term_end = _derive_term()
+        projects_text = _get_previous_projects_text()
+
+        try:
+            client.views_update(
+                view_id=opened["view"]["id"],
+                hash=opened["view"]["hash"],
+                view=_build_config_modal(term, term_start, term_end, projects_text),
+            )
+        except SlackApiError as e:
+            # not_found means the director closed the placeholder modal
+            # before the form was ready; there is nothing left to show.
+            if e.response.get("error") == "not_found":
+                logger.info("Schedule config modal was closed before it loaded")
+                return
+            logger.error(f"Error loading schedule config modal: {e}")
+            respond(f"Error loading configuration: {e}")
 
     @app.view("scheduling_config_form")
     def handle_config_submit(ack, body, client: WebClient, view):
@@ -1497,6 +1517,30 @@ def _safe_id(name: str) -> str:
     """Convert a project name to a safe block_id (alphanumeric + underscore, max 255)."""
     safe = re.sub(r'[^a-zA-Z0-9]', '_', name)[:100]
     return safe
+
+
+def _build_config_loading_modal() -> dict:
+    """Placeholder shown while the term dates are looked up.
+
+    It has no input blocks, so it has no submit button (Slack rejects a
+    submit button on a modal without inputs).
+    """
+    return {
+        "type": "modal",
+        "callback_id": "scheduling_config_loading",
+        "title": {"type": "plain_text", "text": "Schedule Meetings"},
+        "close": {"type": "plain_text", "text": "Cancel"},
+        "blocks": [
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": ":hourglass_flowing_sand: Looking up the upcoming "
+                            "term's dates from the Dartmouth registrar…",
+                },
+            },
+        ],
+    }
 
 
 def _build_config_modal(term: str, term_start: str, term_end: str,
