@@ -212,9 +212,9 @@ def _send_offboarding_request_to_admin(
                 "action_id": "offboard_options",
                 "options": [
                     {
-                        "text": {"type": "plain_text", "text": "Remove from GitHub organization"},
+                        "text": {"type": "plain_text", "text": "Remove from GitHub and Hugging Face organizations"},
                         "value": "github",
-                        "description": {"type": "plain_text", "text": "Revoke access to ContextLab repos"},
+                        "description": {"type": "plain_text", "text": "Revoke access to ContextLab repos and shared storage"},
                     },
                     {
                         "text": {"type": "plain_text", "text": "Remove calendar access"},
@@ -305,6 +305,11 @@ def _process_offboarding(client: WebClient, config: Config, request: Offboarding
             f":octocat: *GitHub:* Please manually remove `{request.github_username or request.name}` "
             f"from the ContextLab organization at:\n"
             f"https://github.com/orgs/ContextLab/people"
+        )
+        results.append(
+            f":hugging_face: *Hugging Face:* Please manually remove {request.name} "
+            f"from the contextlab organization at:\n"
+            f"https://huggingface.co/organizations/contextlab/settings/members"
         )
 
     if request.remove_calendars:
@@ -422,7 +427,7 @@ def _update_offboarding_message(client: WebClient, body: dict, request: Offboard
 
     actions = []
     if request.remove_github:
-        actions.append("GitHub access")
+        actions.append("GitHub and Hugging Face access")
     if request.remove_calendars:
         actions.append("Calendar access")
 

@@ -239,6 +239,23 @@ covered by the existing set of tutorials, please consider contributing
 a tutorial of your own once you've figured things out!
 
 
+\newthought{AI disclaimer}\label{sec:ai-disclaimer}
+
+\noindent All of the text in this manual was written and reviewed by
+the (human) members of the lab, with one exception: we wrote our
+\hyperref[sec:ai-policy]{AI policy} in collaboration with Claude Fable
+5.2, with input from all active lab members.  We also used Claude Opus
+5.5 and OpenAI's GPT-5 to help us consolidate and reorganize some of
+the manual's content for efficiency, and to catch and correct typos
+and other minor errors.
+
+Any errors in this manual are the responsibility of the
+\textit{human} lab members, since we're the ones who carried out the
+final sign-off.  \director{} went last, so the final (final!)\
+responsibility for the manual's content, including its mistakes, is
+his.
+
+
 \chapter{Bill of rights and responsibilities}\label{ch:billofrights}
 \marginnote{\texttt{TASK:} Read
   \href{https://www.sciencemag.org/careers/2018/11/what-can-we-learn-dartmouth}{this
@@ -498,6 +515,103 @@ project team and/or~\director~(via~\meeting) to discuss progress, goals,
 roadblocks, and project logistics.
 
 \end{enumerate}
+
+\newthought{Using AI}\label{sec:ai-policy}
+
+\noindent Most of us now use AI tools (chatbots, coding agents, etc.)
+for some part of our research, whether that's reading, writing,
+coding, running analyses, or planning out a project.  Unlike the tools
+that came before, these can churn out text and code far faster than
+any of us can read it.  That means the reviewing is now the slow part
+of the job, and (for better or worse) the reviewing is still on us.
+
+Just as our approach to research borrows from the Agile Manifesto, our
+lab's AI policy borrows from the
+\href{https://www.slopmanifesto.com/}{No AI Slop Manifesto}, which was
+put together by the speakers and attendees of the AIE Code Summit
+2026.  By ``slop,'' the manifesto's authors mean work that took less
+effort to make than it takes somebody else to make sense of.  Slop is
+what you get when a person passes along whatever a model gave them and
+leaves it to the reader to find out whether it's correct (and to spend
+the time that takes).  Something you made with a model's help and then
+reviewed carefully is perfectly fine.
+
+Our adapted version of the manifesto has five tenets:
+\begin{enumerate}
+\item Value \textbf{understanding} over \textit{speed}.  Code you can't
+  explain needs more work, and so does a paragraph when you can't say
+  why it says what it says (even if generating it only took thirty
+  seconds).
+\item Value \textbf{your own thinking} over \textit{a model's first
+    draft}.  Before you ask a model for help, try to figure out what
+  the problem actually is and what you're trying to say.  A model can
+  stretch your judgment further, but only after you've exercised some
+  of it yourself.
+\item Value \textbf{research products that people can use} over
+  \textit{the amount of material produced}.  We care about what we've
+  learned and what we can share with other scientists.  Lines of code,
+  page counts, and the number of agents you had running at once are
+  beside the point.
+\item Value \textbf{better work} over \textit{easier work}.  We use AI
+  because it can make our science better.  Any effort it saves along
+  the way is a welcome side effect.
+\item Value \textbf{fixing the cause} over \textit{patching the
+    output}.  The second time you see the same mistake, go change
+  whatever produced it (e.g., the prompt, the tests, the analysis
+  pipeline, the instructions in this manual, etc.)\ so that there is
+  no third time.
+\end{enumerate}
+As with our agile research manifesto, there is value to the
+\textit{italicized} items, but we value the \textbf{bolded} items
+more.
+
+Our core principle is that if you want a human to read your work or
+use your product, a human (\textit{you}) needs to review it carefully
+\textit{first}, before releasing it or sharing it.  This applies to
+everything we make (papers, grants, posters, slides, code, pull
+requests, figures, analyses, reviews, emails, Slack messages, and so
+on).  By ``carefully'' we mean that you've read all of it, that you
+understand it, and that you've checked that it's right: the code runs
+and does what it claims to, the numbers are correct, and every
+citation exists and says what you say it says.  You should also be
+prepared to answer for it.  Anything with your name on it is your
+responsibility (both what it says and what it does), no matter how
+much of it a model wrote.
+
+Every so often it's useful to share something before you've reviewed
+it.  For example, a team that wants to iterate quickly might try
+out a few approaches in parallel and compare one-off demos of each.
+So we make one exception: for internal lab consumption \textit{only},
+you may share AI-generated content or products that you haven't
+reviewed carefully, if (and only if) you include a disclaimer that
+says so.  Put the disclaimer first, where everybody will see it, and
+keep it plain (e.g., ``Claude generated this and I haven't reviewed
+it.'').  Two more conditions apply whenever you share unreviewed work
+this way:
+\begin{itemize}
+\item Unreviewed work may \textit{never} be shared outside of the lab.
+  ``Outside of the lab'' includes collaborators, reviewers, students
+  in our courses, and public GitHub repositories.
+\item You can't (ever) expect that anybody will read it carefully or
+  respond to it.  Your labmates are welcome to take a look if that's
+  useful to them; reviewing it or replying is entirely up to them.
+\end{itemize}
+
+When another lab member sends you something that looks unreviewed and
+is missing its disclaimer, tell them (kindly!)\ and ask that they
+review it before you do.  Pretty much all of us are going to need that
+reminder at some point.
+
+Any published work where AI was used must include an AI disclaimer.
+That covers papers, preprints, posters, talks, software, and anything
+else we release.  Your disclaimer should say which tools you used and
+what you used them for.  The \hyperref[sec:ai-disclaimer]{AI
+  disclaimer} for this manual is one example.
+
+These tools are changing fast, and all of us are still figuring this
+out.  We expect that this policy will need to change as the tools do.
+Bring up anything that seems wrong or out of date at lab meeting, or
+submit an edit.
 
 \newthought{Making mistakes}
 
@@ -890,7 +1004,7 @@ The first thing you need to do is get set up on the following
 platforms, which enable you to interact with the lab,
 download and use our software packages, and accomplish
 administrative tasks: \marginnote{\texttt{TASK:} Create
-  (free) Google and GitHub accounts.  Also initiate a request to join our slack workspace via
+  (free) Google, GitHub, and Hugging Face accounts.  Also initiate a request to join our slack workspace via
   \href{https://dartmouth.enterprise.slack.com/workspace/T0W0TEQNA}{this
     link}.}
 \begin{enumerate}
@@ -917,6 +1031,15 @@ administrative tasks: \marginnote{\texttt{TASK:} Create
   that contains a formal record of every contribution you make to your projects.  We use GitHub logs to assign credit for ideas, code or writing contributions,
   determine authorship order, and more.  It is therefore critical that you regularly check in (commit) your work via GitHub so that you receive appropriate credit for your
   ideas and maintain a continuous traceable log for your project.
+\item \href{https://huggingface.co}{\textbf{Hugging Face.}}  This is
+  where we store and share the models, datasets, and demos associated
+  with our projects, and where lab-owned Macs are backed up.  If you
+  don't have an account yet, you can
+  \href{https://huggingface.co/join}{create a free one here}.  You'll
+  be asked for your username during
+  \hyperref[sec:onboarding]{onboarding} (see the
+  \hyperref[sec:huggingface]{Hugging Face Academia Hub} section for
+  what you get access to through the lab).
 \item \href{https://1password.com/}{\textbf{1Password.}}
   \marginnote{\texttt{TASK:} If you are a senior lab member, request a
     1Password invite from \director.} This platform is used by PhD students and postdocs to manage lab funding, secure notes, and passwords (e.g.\ shared
@@ -941,6 +1064,7 @@ your concerns to \director.
 \noindent The lab uses an automated onboarding system to help new members get set up quickly and consistently. To start the onboarding process, use the \href{https://slack.com/shortcuts/Ft07ESC6CP3J/b1531b6fe100db8522fbd05c6a49ef63}{``Join the lab!'' workflow} in Slack.  You can also access this workflow in the \texttt{\#general} channel through the Workflows menu (usually near the top left of the window).  When you initiate the workflow, you'll be asked to provide:
 \begin{itemize}
 \item Your GitHub username
+\item Your Hugging Face username
 \item Your email address (preferably Gmail or Dartmouth)
 \item Your preferred name for the lab website
 \item A short bio (3--4 sentences about yourself and your research interests)
@@ -952,6 +1076,11 @@ your concerns to \director.
 Once you submit this information, \director~will review your submission and approve your onboarding. The system will then automatically:
 \begin{itemize}
 \item Send you an invitation to the \href{https://github.com/ContextLab}{ContextLab GitHub organization}
+\item Send you an invitation to the lab's
+  \href{https://huggingface.co/contextlab}{Hugging Face organization},
+  which arrives as an email from Hugging Face that you need to accept
+  (see the \hyperref[sec:huggingface]{Hugging Face Academia Hub}
+  section for what the invitation gives you)
 \item Grant you access to the lab's Google Calendars (Contextual Dynamics Lab, Out of lab, and CDL Resources)
 \item Add your profile to the \href{https://contextlab.github.io}{lab website} via a pull request
 \item Update the lab's internal records
@@ -988,6 +1117,7 @@ irm https://raw.githubusercontent.com/ContextLab/
 \begin{itemize}
 \item \textbf{Applications:} Slack, VS Code, \LaTeX~distribution, Git, Dropbox
 \item \textbf{Shared bibliography:} \texttt{cdlbib} (macOS and Linux only), which manages the lab's \hyperref[sec:bibliography]{shared bibliography}
+\item \textbf{Backups:} \href{https://github.com/ContextLab/hugging-drive}{Hugging Drive} (macOS only), which we use to \hyperref[sec:backups]{back up lab-owned Macs}
 \item \textbf{Python environment:} Miniconda with the \texttt{cdl} conda environment
 \item \textbf{Python packages:} NumPy, Pandas, PyTorch, Transformers, HyperTools,
   Quail, timecorr, supereeg, and other lab-standard packages
@@ -1640,22 +1770,108 @@ questions, or concerns about your compensation, discuss them with
  access to our GPU servers (and send your NetID) so that we can set up your
  account.
 
- \subsection{Hugging Face Academia Hub}
- \marginnote{\texttt{NOTE:} To be added to the lab's Hugging Face
-   group, send your Hugging Face username to \director.}  The lab
- maintains a 100-seat subscription to the
+ \subsection{Hugging Face Academia Hub}\label{sec:huggingface}
+ \marginnote{\texttt{TASK:} Create a (free) Hugging Face account if
+   you don't have one, give your username when you go through
+   \hyperref[sec:onboarding]{onboarding}, and accept the emailed
+   invitation to the lab's Hugging Face organization.}  The lab has a
+ partnership with Hugging Face through the
  \href{https://huggingface.co/docs/hub/en/academia-hub}{Hugging Face
-   Academia Hub}.  Members of the lab's Hugging Face group get
- additional storage for private and public models and datasets,
- compute credits, and higher usage limits and priority access than are
- available through a free account.  If you don't have a Hugging Face
- account yet, you can \href{https://huggingface.co/join}{create one
-   here}.  Once you've been added to the group, you can use it to
- store and share the models, datasets, and demos associated with your
- lab projects.
+   Academia Hub}, a program for universities and research labs.  We
+ maintain a 100-seat subscription for the lab's organization
+ (\href{https://huggingface.co/contextlab}{\texttt{contextlab}}).
+ Each seat adds 1~TB of private storage and 1~TB of public storage for
+ models, datasets, and storage buckets, along with monthly compute
+ credits (usable for Inference Providers, Inference Endpoints,
+ upgraded Spaces hardware, and Jobs).  Members of the organization
+ also get higher-priority access to ZeroGPU Spaces and higher usage
+ limits than are available through a free account.
+
+ You don't need to pay for anything.  Create a
+ \href{https://huggingface.co/join}{free Hugging Face account} and
+ enter your username when the onboarding workflow asks for it.  Once
+ \director~approves your onboarding, the onboarding system sends you
+ an invitation to the lab's organization.  What the invitation gives
+ you depends on your role in the lab:
+ \begin{itemize}
+ \item \textbf{Senior lab members} (lab managers, graduate students,
+   and postdocs) are each allocated one seat.  You can create models,
+   datasets, and Spaces under the lab's organization, and those draw
+   on the lab's storage and compute credits.  You can also read from
+   and write to the lab's shared private storage, and you have access
+   to a second private group that holds the
+   \hyperref[sec:backups]{backups of lab-owned Macs}.
+ \item \textbf{All other lab members} can read the lab's shared
+   private storage.  You aren't allocated storage or compute of your
+   own, so anything you create on Hugging Face goes under your
+   personal (free) account.
+ \end{itemize}
+ The lab's shared private storage is a single set of private
+ repositories and buckets that every lab member can see.  We don't set
+ up separate private spaces for individual lab members.  If your role
+ changes (or if you need a different level of access for a project),
+ let \director~know.
 
  Hugging Face resources shared by the lab group are to be used for
  lab-related projects and research, \textit{not} for personal use.
+
+ \subsection{Backing up lab-owned Macs}\label{sec:backups}
+ \marginnote{\texttt{TASK:} If you use a lab-owned Mac, set up its
+   backup by following the steps in this section, and check that the
+   first backup finishes.  If you don't use a lab-owned Mac, there is
+   nothing to set up.}  Every lab-owned Mac must be backed up.  We use
+ \href{https://github.com/ContextLab/hugging-drive}{Hugging Drive}, an
+ app written in the lab, together with Time Machine (the backup
+ program built into macOS).  Hugging Drive mounts a private Hugging
+ Face storage bucket as a drive in Finder, and Time Machine backs up
+ to an encrypted disk stored in that bucket.  The
+ \hyperref[sec:dev-environment]{CDL setup script} installs Hugging
+ Drive on Macs running macOS 14 or later.  It builds the app from
+ source, so it needs the Xcode command-line tools (\texttt{xcode-select
+   --install}).
+
+ To set up the backup on a lab-owned Mac:
+ \begin{enumerate}
+ \item Make sure you have accepted the invitation to the lab's
+   Hugging Face organization (see the
+   \hyperref[sec:huggingface]{previous section}).  Backups are kept
+   in a private resource group that only senior lab members belong
+   to.  If you use a lab-owned Mac and you aren't a senior lab
+   member, ask \director~to set up the bucket with you.
+ \item Create a bucket at
+   \href{https://huggingface.co/new-bucket}{huggingface.co/new-bucket}.
+   Choose \texttt{contextlab} as the owner, choose the lab's backups
+   resource group under ``Access Control,'' and make the bucket
+   private.  Use one bucket per Mac.  The other senior lab members
+   will be able to see that the bucket exists, but the backup inside
+   it is encrypted (see the recovery key step below).
+ \item Open Hugging Drive, click \textbf{+}, and enter the bucket as
+   \texttt{contextlab/<bucket name>}.  The app asks for a pair of S3
+   keys; the
+   \href{https://github.com/ContextLab/hugging-drive\#add-a-drive}{Hugging
+     Drive instructions} explain how to generate them from a Hugging
+   Face access token.  The token must be allowed to read and write
+   the lab's backups resource group.
+ \item Select the mounted drive and click \textbf{Set Up\ldots} in the
+   Time Machine card.  Save the recovery key somewhere other than the
+   Mac you are backing up.  The recovery key is the backup disk's
+   password: if the Mac is lost and you don't have the key, the backup
+   can't be opened.
+ \item Give Hugging Drive Full Disk Access when the app asks, then
+   click \textbf{Add to Time Machine} and enter an administrator
+   password.
+ \item Turn on \textbf{Mount when I log in} for the drive, so that
+   backups continue after you restart.
+ \end{enumerate}
+
+ The first backup uploads everything on the Mac, so it can take a long
+ time.  Later backups upload only what has changed.  To check that
+ backups are running, open System Settings, go to General, and then
+ Time Machine: the date of the latest backup is shown next to the
+ drive.  The
+ \href{https://github.com/ContextLab/hugging-drive\#restore}{Hugging
+   Drive instructions} also explain how to restore files from a
+ backup.
 
  \subsection{Other research equipment}
  Many research projects require specialized research equipment (e.g.\
@@ -2282,12 +2498,20 @@ feel you need access to RAPPORT then let \director~know.
   \item I have created a GitHub account and have been added to the appropriate lab
     GitHub group(s).  If I am unfamiliar with Git, I have gone through
     the GitHub tutorials.
+  \item I have created a Hugging Face account, shared my username
+    during onboarding, and accepted the invitation to the lab's
+    Hugging Face organization (described in the
+    \hyperref[sec:huggingface]{Hugging Face Academia Hub} section).
   \item I have verified that my name appears in the
   \hyperref[sec:curr_members]{lab members} section of this manual.
   \item I have run the CDL setup script (described in the
   \hyperref[sec:dev-environment]{Setting up your development environment}
   section) and verified that my development environment is correctly
   configured.
+  \item I have set up Hugging Drive backups on my lab-owned Mac
+    (described in the \hyperref[sec:backups]{Backing up lab-owned
+      Macs} section) and verified that the first backup finished, or
+    I do not have a lab-owned Mac.
   \item I have access to the following lab calendars:
     Contextual Dynamics Lab, Out of lab, CDL Resources, DHMC Meetings (if
     applicable), and PBS department events.

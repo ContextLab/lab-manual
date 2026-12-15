@@ -126,25 +126,54 @@ class LLMConfig:
 
     Get a key at chat.dartmouth.edu -> Settings -> Account -> API Keys and
     put it in cdl_bot/.env as DARTMOUTH_CHAT_API_KEY.
+
+    The key is optional. When Dartmouth Chat cannot answer, or no key is set,
+    the same model is used on this machine through an OpenAI-compatible
+    server (services/dartmouth_chat.py: CDL_LOCAL_LLM_URL, default Ollama at
+    http://localhost:11434/v1, and CDL_LOCAL_LLM_MODEL, default qwen3.8:27b).
     """
-    api_key: str
+    api_key: Optional[str] = None
     model: str = "qwen.qwen3.8-27b"
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
-        """Load LLM configuration from environment variables."""
-        api_key = os.environ.get("DARTMOUTH_CHAT_API_KEY")
+        """Load LLM configuration from environment variables.
 
-        if not api_key:
-            raise ValueError(
-                "DARTMOUTH_CHAT_API_KEY environment variable is required. "
-                "Create a key at chat.dartmouth.edu -> Settings -> Account -> "
-                "API Keys and add it to cdl_bot/.env."
-            )
+        Never raises: with no key the bio step uses the local model.
+        """
+        return cls(
+            api_key=os.environ.get("DARTMOUTH_CHAT_API_KEY") or None,
+            model=os.environ.get("DARTMOUTH_CHAT_MODEL") or "qwen.qwen3.8-27b",
+        )
+
+
+@dataclass
+class HuggingFaceConfig:
+    """Hugging Face organization configuration (optional).
+
+    The token is a fine-grained token scoped to the organization, with "Write
+    access to organizations settings / member management" and "Write to
+    resource groups".
+    """
+    token: str
+    org_name: str = "contextlab"
+    shared_group: str = "lab-shared"
+    # Private resource group holding Mac backups; senior lab members only.
+    backup_group: str = "lab-backups"
+
+    @classmethod
+    def from_env(cls) -> "HuggingFaceConfig":
+        """Load Hugging Face configuration from environment variables."""
+        token = os.environ.get("HF_ORG_TOKEN")
+
+        if not token:
+            raise ValueError("HF_ORG_TOKEN environment variable is required")
 
         return cls(
-            api_key=api_key,
-            model=os.environ.get("DARTMOUTH_CHAT_MODEL", "qwen.qwen3.8-27b"),
+            token=token,
+            org_name=os.environ.get("HF_ORG_NAME", "contextlab"),
+            shared_group=os.environ.get("HF_SHARED_GROUP") or "lab-shared",
+            backup_group=os.environ.get("HF_BACKUP_GROUP") or "lab-backups",
         )
 
 
@@ -160,6 +189,7 @@ class Config:
     github: GitHubConfig
     google_calendar: Optional[GoogleCalendarConfig]
     anthropic: Optional[LLMConfig]
+    huggingface: Optional[HuggingFaceConfig] = None
 
     # Image processing settings
     border_color: tuple = (0, 105, 62)  # Dartmouth green RGB
@@ -184,10 +214,13 @@ class Config:
         except ValueError:
             google_calendar = None
 
+        # Always present: without a key the bio step uses the local model.
+        anthropic = LLMConfig.from_env()
+
         try:
-            anthropic = LLMConfig.from_env()
+            huggingface = HuggingFaceConfig.from_env()
         except ValueError:
-            anthropic = None
+            huggingface = None
 
         # Optional: website repo path for add_borders.py
         website_repo_path = os.environ.get("WEBSITE_REPO_PATH")
@@ -198,6 +231,7 @@ class Config:
             github=github,
             google_calendar=google_calendar,
             anthropic=anthropic,
+            huggingface=huggingface,
             website_repo_path=website_path,
         )
 

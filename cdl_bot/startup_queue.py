@@ -264,6 +264,7 @@ def register_startup_queue_handlers(app: App, config: Config):
     from .models.onboarding_request import OnboardingRequest, OnboardingStatus
     from .storage import save_request
     from .handlers.workflow_listener import _parse_workflow_message
+    from .handlers.approval import warn_if_hf_username_invalid
 
     github_service = GitHubService(config.github.token, config.github.org_name)
     bio_service = None
@@ -322,6 +323,13 @@ def register_startup_queue_handlers(app: App, config: Config):
                     thread_ts=body["message"]["ts"],
                 )
 
+        # Same for the (optional) Hugging Face username
+        huggingface_username = parsed_data.get("huggingface_username", "")
+        warn_if_hf_username_invalid(
+            client, channel, submitter_id, huggingface_username,
+            thread_ts=body["message"]["ts"],
+        )
+
         # Open DM channel with the new member
         try:
             dm_response = client.conversations_open(users=[submitter_id])
@@ -336,15 +344,18 @@ def register_startup_queue_handlers(app: App, config: Config):
             name=name,
             email=email,
             github_username=github_username,
+            huggingface_username=huggingface_username,
             bio_raw=parsed_data.get("bio", ""),
             website_url=parsed_data.get("website_url", ""),
         )
 
         # Process bio if service available
         if bio_service and request.bio_raw:
-            edited_bio, _ = bio_service.edit_bio(request.bio_raw, name)
+            edited_bio, bio_error = bio_service.edit_bio(request.bio_raw, name)
             if edited_bio:
                 request.bio_edited = edited_bio
+            else:
+                logger.warning(f"Bio editing failed: {bio_error}")
 
         request.update_status(OnboardingStatus.PENDING_APPROVAL)
         save_request(request)

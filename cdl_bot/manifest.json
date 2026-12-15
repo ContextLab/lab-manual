@@ -92,6 +92,12 @@
           "description": "The new member's GitHub username",
           "is_required": true
         },
+        "huggingface_username": {
+          "type": "string",
+          "title": "Hugging Face Username",
+          "description": "The new member's Hugging Face username (optional)",
+          "is_required": false
+        },
         "bio": {
           "type": "string",
           "title": "Bio",
