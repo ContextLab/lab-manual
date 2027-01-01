@@ -10,9 +10,10 @@ Features:
 - Interactive forms for collecting member information
 - Admin approval workflow for all actions
 - GitHub organization invitations
+- Hugging Face organization access
 - Google Calendar sharing
 - Photo processing (hand-drawn green borders)
-- Bio editing via Claude API
+- Bio editing via Dartmouth Chat, or the same model run locally
 
 Usage:
     python -m cdl_bot.bot
@@ -26,7 +27,12 @@ Environment Variables Required:
 Optional Environment Variables:
     GOOGLE_CREDENTIALS_FILE - Path to Google service account JSON
     GOOGLE_CALENDAR_* - Calendar IDs for each calendar
-    ANTHROPIC_API_KEY - For bio editing feature
+    HF_ORG_TOKEN - Hugging Face token for organization access
+    HF_ORG_NAME, HF_SHARED_GROUP, HF_BACKUP_GROUP - Hugging Face organization,
+        shared resource group, and backups resource group (seniors only)
+    DARTMOUTH_CHAT_API_KEY - Dartmouth Chat key for bio editing
+    CDL_LOCAL_LLM_URL, CDL_LOCAL_LLM_MODEL - Local model used when Dartmouth
+        Chat is down or no key is set
 """
 
 import logging
@@ -38,12 +44,13 @@ from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from .config import get_config, Config
 from .handlers.onboard import register_onboard_handlers
-from .handlers.approval import register_approval_handlers
+from .handlers.approval import register_approval_handlers, create_hf_service, finish_pending_seniors
 from .handlers.offboard import register_offboard_handlers
 from .handlers.workflow_step import register_workflow_step_handlers
 from .handlers.workflow_listener import register_workflow_listener_handlers
 from .handlers.website_approval import register_website_approval_handlers
 from .handlers.schedule import register_schedule_handlers
+from .storage import get_storage
 from .startup_queue import process_startup_queue, StartupQueueProcessor, register_startup_queue_handlers
 
 # Configure logging
@@ -101,7 +108,7 @@ def create_app(config: Config) -> App:
 
 `/cdl-onboard @user` - Start onboarding a new lab member
   • Opens a form for the member to fill out their info
-  • Collects GitHub username, bio, photo, and website URL
+  • Collects GitHub username, Hugging Face username (optional), bio, photo, and website URL
   • Sends request to admin for approval
 
 `/cdl-offboard` - Start the offboarding process
@@ -121,6 +128,7 @@ def create_app(config: Config) -> App:
 *Admin-Only Features:*
 • Approve/reject onboarding requests
 • Select GitHub teams for new members
+• Select Hugging Face access (senior, member, or skip) for new members
 • Initiate offboarding for any member
 • Request changes to submitted information
 """
@@ -154,15 +162,46 @@ def main():
 
         # `config.anthropic` keeps its name from before bios moved to
         # Dartmouth's service (see config.py); only the wording was stale.
-        if config.anthropic:
-            logger.info("Bio editing enabled (chat.dartmouth.edu)")
-        else:
-            logger.warning(
-                "Bio editing not configured (set DARTMOUTH_CHAT_API_KEY)"
+        from .services import dartmouth_chat
+
+        local_ready = dartmouth_chat.local_model_available()
+        local_name = (
+            f"local model {dartmouth_chat.LOCAL_MODEL} at "
+            f"{dartmouth_chat.LOCAL_BASE_URL}"
+        )
+        if config.anthropic and config.anthropic.api_key:
+            if local_ready:
+                logger.info(
+                    f"Bio editing enabled (chat.dartmouth.edu, then the {local_name})"
+                )
+            else:
+                logger.warning(
+                    "Bio editing enabled (chat.dartmouth.edu), with nothing to "
+                    f"fall back on if it is down: the {local_name} is not being served"
+                )
+        elif local_ready:
+            logger.info(
+                f"Bio editing enabled ({local_name}; DARTMOUTH_CHAT_API_KEY is not set)"
             )
+        else:
+            logger.warning(f"Bio editing unavailable: {dartmouth_chat.no_llm_message()}")
+
+        if config.huggingface:
+            logger.info("Hugging Face integration enabled")
+        else:
+            logger.warning("Hugging Face integration not configured (set HF_ORG_TOKEN)")
 
         # Create the app
         app = create_app(config)
+
+        # Finish Hugging Face upgrades for seniors who accepted their
+        # invitation while the bot was not looking (never fatal)
+        try:
+            finished = finish_pending_seniors(get_storage(), create_hf_service(config))
+            if finished:
+                logger.info(f"Finished Hugging Face upgrades for: {', '.join(finished)}")
+        except Exception as e:
+            logger.error(f"Error finishing pending Hugging Face upgrades: {e}")
 
         # Process any missed workflow submissions from when bot was offline
         from slack_sdk import WebClient

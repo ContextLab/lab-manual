@@ -1,8 +1,10 @@
 """
 Tests for the BioService.
 
-IMPORTANT: These tests make REAL Claude API calls.
-Requires DARTMOUTH_CHAT_API_KEY to be set (chat.dartmouth.edu).
+IMPORTANT: These tests make REAL LLM calls: to Dartmouth Chat
+(DARTMOUTH_CHAT_API_KEY, chat.dartmouth.edu), or to the same model on this
+machine when Dartmouth Chat is down or skipped (see `bio_service` in
+conftest.py). TestBioServiceInit needs the live Dartmouth service.
 
 Tests verify:
 - Bio editing produces third-person text
@@ -73,7 +75,7 @@ class TestBioServiceInit:
         """Test initialization with a valid API key."""
         service = BioService(anthropic_api_key)
         assert service.api_key == anthropic_api_key
-        assert service.model == "qwen.qwen3.5-122b"
+        assert service.model == "qwen.qwen3.8-27b"
 
     def test_init_with_custom_model(self, anthropic_api_key):
         """Test initialization with a custom model."""
